@@ -1,0 +1,171 @@
+// Deterministic region generation. Same seed + GEN_VERSION must always produce the same region.
+// Never change output for an existing version; add a new version instead.
+
+export const GEN_VERSION = 1
+export const SIZE = 64
+
+export const Biome = { Water: 0, Grass: 1, Forest: 2, Hills: 3 } as const
+export type Biome = (typeof Biome)[keyof typeof Biome]
+
+export type PoiType = 'watchtower' | 'ruins' | 'village' | 'campsite' | 'clearing' | 'shrine' | 'ancient-tree' | 'cave' | 'overlook'
+
+export interface PointOfInterest {
+  id: string
+  type: PoiType
+  name: string
+  x: number
+  y: number
+  biome: Biome
+}
+
+export interface Point {
+  x: number
+  y: number
+}
+
+export interface Region {
+  seed: number
+  size: number
+  tiles: Uint8Array
+  start: Point
+  pois: PointOfInterest[]
+}
+
+/** Hash of (seed, x, y) → [0, 1). */
+export function hash(seed: number, x: number, y: number) {
+  let h = seed ^ Math.imul(x, 374761393) ^ Math.imul(y, 668265263)
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+
+export function mulberry32(seed: number) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const smooth = (t: number) => t * t * (3 - 2 * t)
+
+function valueNoise(seed: number, x: number, y: number, scale: number) {
+  const gx = x / scale, gy = y / scale
+  const x0 = Math.floor(gx), y0 = Math.floor(gy)
+  const tx = smooth(gx - x0), ty = smooth(gy - y0)
+  const a = hash(seed, x0, y0), b = hash(seed, x0 + 1, y0)
+  const c = hash(seed, x0, y0 + 1), d = hash(seed, x0 + 1, y0 + 1)
+  return a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty
+}
+
+const fractal = (seed: number, x: number, y: number) =>
+  0.6 * valueNoise(seed, x, y, 16) + 0.3 * valueNoise(seed + 1, x, y, 8) + 0.1 * valueNoise(seed + 2, x, y, 4)
+
+export const tileIndex = (x: number, y: number) => y * SIZE + x
+export const walkable = (r: Region, x: number, y: number) =>
+  x >= 0 && y >= 0 && x < SIZE && y < SIZE && r.tiles[tileIndex(x, y)] !== Biome.Water
+
+const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
+
+/** Steps from `from` to every tile (4-directional, uniform cost); -1 = unreachable. */
+export function distances(r: Region, from: Point): Int32Array {
+  const dist = new Int32Array(SIZE * SIZE).fill(-1)
+  dist[tileIndex(from.x, from.y)] = 0
+  const queue = [from]
+  for (let i = 0; i < queue.length; i++) {
+    const { x, y } = queue[i]
+    const d = dist[tileIndex(x, y)]
+    for (const [dx, dy] of STEPS) {
+      const nx = x + dx, ny = y + dy
+      if (walkable(r, nx, ny) && dist[tileIndex(nx, ny)] < 0) {
+        dist[tileIndex(nx, ny)] = d + 1
+        queue.push({ x: nx, y: ny })
+      }
+    }
+  }
+  return dist
+}
+
+const POI_TYPES: Record<Exclude<Biome, 0>, PoiType[]> = {
+  [Biome.Grass]: ['ruins', 'village', 'campsite', 'watchtower'],
+  [Biome.Forest]: ['clearing', 'shrine', 'ancient-tree'],
+  [Biome.Hills]: ['cave', 'overlook', 'watchtower'],
+}
+
+const NOUNS: Record<PoiType, string> = {
+  watchtower: 'Watchtower', ruins: 'Ruins', village: 'Village', campsite: 'Campsite', clearing: 'Clearing',
+  shrine: 'Shrine', 'ancient-tree': 'Elder Tree', cave: 'Cave', overlook: 'Overlook',
+}
+
+const ADJECTIVES = ['Old', 'Mossy', 'Quiet', 'Hollow', 'Amber', 'Windswept', 'Forgotten', 'Willow', 'Silver', 'Lantern', 'Sleepy', 'Fernlit']
+
+const POI_COUNT = 10
+const POI_SPACING = 7
+
+export function generateRegion(seed: number): Region {
+  const tiles = new Uint8Array(SIZE * SIZE)
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const elevation = fractal(seed, x, y)
+      const moisture = fractal(seed + 100, x, y)
+      tiles[tileIndex(x, y)] =
+        elevation < 0.36 ? Biome.Water : elevation > 0.62 ? Biome.Hills : moisture > 0.52 ? Biome.Forest : Biome.Grass
+    }
+  }
+  const region: Region = { seed, size: SIZE, tiles, start: { x: 0, y: 0 }, pois: [] }
+
+  // Start in the largest connected landmass (never a lone island), on its tile nearest the centre.
+  const seen = new Uint8Array(SIZE * SIZE)
+  let largest: Int32Array | undefined
+  let largestSize = 0
+  for (let i = 0; i < seen.length; i++) {
+    if (seen[i] || tiles[i] === Biome.Water) continue
+    const reach = distances(region, { x: i % SIZE, y: Math.floor(i / SIZE) })
+    let size = 0
+    reach.forEach((d, j) => {
+      if (d >= 0) {
+        seen[j] = 1
+        size++
+      }
+    })
+    if (size > largestSize) {
+      largestSize = size
+      largest = reach
+    }
+  }
+  let best = Infinity
+  largest?.forEach((d, i) => {
+    const x = i % SIZE, y = Math.floor(i / SIZE)
+    const c = (x - SIZE / 2) ** 2 + (y - SIZE / 2) ** 2
+    if (d >= 0 && c < best) {
+      best = c
+      region.start = { x, y }
+    }
+  })
+
+  // Places only go where the traveler can actually walk to, spread out, with at least one close by.
+  const dist = distances(region, region.start)
+  const rand = mulberry32(seed)
+  const candidates: (Point & { d: number })[] = []
+  for (let i = 0; i < dist.length; i++) if (dist[i] >= 6) candidates.push({ x: i % SIZE, y: Math.floor(i / SIZE), d: dist[i] })
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1))
+    ;[candidates[i], candidates[j]] = [candidates[j], candidates[i]]
+  }
+  const nearFirst = candidates.findIndex((c) => c.d >= 8 && c.d <= 12)
+  if (nearFirst > 0) candidates.unshift(...candidates.splice(nearFirst, 1))
+
+  const adjectives = [...ADJECTIVES]
+  for (const c of candidates) {
+    if (region.pois.length >= POI_COUNT) break
+    if (region.pois.some((p) => Math.max(Math.abs(p.x - c.x), Math.abs(p.y - c.y)) < POI_SPACING)) continue
+    const biome = tiles[tileIndex(c.x, c.y)] as Exclude<Biome, 0>
+    const types = POI_TYPES[biome]
+    const type = types[Math.floor(rand() * types.length)]
+    const adjective = adjectives.splice(Math.floor(rand() * adjectives.length), 1)[0]
+    region.pois.push({ id: `poi-${c.x}-${c.y}`, type, name: `The ${adjective} ${NOUNS[type]}`, x: c.x, y: c.y, biome })
+  }
+  return region
+}

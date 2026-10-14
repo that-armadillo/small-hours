@@ -1,0 +1,52 @@
+import { SessionList, duration, totalMs } from '../components'
+import { useStore } from '../store'
+import type { WorldDefinition } from '../worlds'
+
+interface Props {
+  world: WorldDefinition
+  onStart: () => void
+  onBack: () => void
+}
+
+export function WorldHome({ world, onStart, onBack }: Props) {
+  const all = useStore((s) => s.sessions)
+  const sessions = all.filter((s) => s.worldId === world.id)
+
+  return (
+    <>
+      <button className="ghost back" onClick={onBack}>← All worlds</button>
+      <section className={`world-banner world-${world.id}`}>
+        <span className="world-art">{world.art}</span>
+        <div className="world-banner-text">
+          <h2>{world.name}</h2>
+          <p>{world.tagline}</p>
+          <button className="primary big" onClick={onStart}>Start session</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Progress</h2>
+        <div className="stats">
+          <div className="stat"><span className="muted small">Time in {world.name}</span><strong>{duration(totalMs(sessions))}</strong></div>
+          <div className="stat"><span className="muted small">Sessions</span><strong>{sessions.length}</strong></div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Map</h2>
+        {world.Panel ? (
+          <world.Panel />
+        ) : (
+          <div className="map-placeholder">
+            <p className="muted">The map is still being drawn. It will appear here as your journeys begin.</p>
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2>Recent</h2>
+        <SessionList sessions={sessions.slice(-5).reverse()} />
+      </section>
+    </>
+  )
+}
