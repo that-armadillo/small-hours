@@ -47,6 +47,7 @@ export function WandererPanel({ readOnly, liveMs }: PanelProps) {
 const MAP_ID = 'wanderer-map'
 const INITIAL_ZOOM = 2
 const PAN_STEP = 80
+const GLIDE_MS = 350
 
 function WandererMap({ stored, readOnly, liveMs }: { stored: WandererSave } & PanelProps) {
   const saveWorld = useStore((s) => s.saveWorld)
@@ -68,6 +69,9 @@ function WandererMap({ stored, readOnly, liveMs }: { stored: WandererSave } & Pa
   const ready = !!view // canvases only mount once the view exists
   const sizeRef = useRef(size)
   sizeRef.current = size
+  const viewRef = useRef(view)
+  viewRef.current = view
+  const raf = useRef(0)
   const gesture = useRef({ moved: 0, pinch: 0, pointers: new Map<number, { x: number; y: number }>() })
 
   const isExplored = (p: { x: number; y: number }) => save.explored[tileIndex(p.x, p.y)] === '1'
@@ -143,11 +147,27 @@ function WandererMap({ stored, readOnly, liveMs }: { stored: WandererSave } & Pa
     if (ctx) drawOverlay(ctx, save.position, routes)
   }, [routes, save.position, ready])
 
-  const zoomBy = (f: number) => size && setView((v) => v && zoomAt(v, f, size.w / 2, size.h / 2, size.w, size.h, WORLD))
-  const panBy = (dx: number, dy: number) => size && setView((v) => v && clampView({ ...v, x: v.x + dx, y: v.y + dy }, size.w, size.h, WORLD))
+  // Eases the discrete jumps (buttons, keys, refocus); drags and pinches set the view directly and cancel any glide.
+  const glide = (to: View) => {
+    cancelAnimationFrame(raf.current)
+    const from = viewRef.current
+    if (!from || matchMedia('(prefers-reduced-motion: reduce)').matches) return setView(to)
+    const t0 = performance.now()
+    const step = (t: number) => {
+      const p = Math.min(1, (t - t0) / GLIDE_MS)
+      const e = 1 - (1 - p) ** 3
+      setView({ k: from.k + (to.k - from.k) * e, x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e })
+      if (p < 1) raf.current = requestAnimationFrame(step)
+    }
+    raf.current = requestAnimationFrame(step)
+  }
+  useEffect(() => () => cancelAnimationFrame(raf.current), [])
+  const zoomBy = (f: number) => size && view && glide(zoomAt(view, f, size.w / 2, size.h / 2, size.w, size.h, WORLD))
+  const panBy = (dx: number, dy: number) => size && view && glide(clampView({ ...view, x: view.x + dx, y: view.y + dy }, size.w, size.h, WORLD))
 
   const onPointerDown = (e: React.PointerEvent) => {
     const g = gesture.current
+    cancelAnimationFrame(raf.current)
     g.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
     if (g.pointers.size === 1) g.moved = 0
     if (g.pointers.size === 2) {
@@ -242,7 +262,7 @@ function WandererMap({ stored, readOnly, liveMs }: { stored: WandererSave } & Pa
                 setFocus(poi.id)
                 const { left, top } = pos(poi)!
                 if (left < 20 || top < 20 || left > size.w - 20 || top > size.h - 20) {
-                  setView(centerOn(poi.x * TILE + TILE / 2, poi.y * TILE + TILE / 2, view.k, size.w, size.h, WORLD))
+                  glide(centerOn(poi.x * TILE + TILE / 2, poi.y * TILE + TILE / 2, view.k, size.w, size.h, WORLD))
                 }
               }}
               onBlur={() => setFocus(undefined)}
@@ -270,8 +290,8 @@ function WandererMap({ stored, readOnly, liveMs }: { stored: WandererSave } & Pa
         <div className="map-controls">
           <button aria-label="Zoom in" onClick={() => zoomBy(1.4)}>+</button>
           <button aria-label="Zoom out" onClick={() => zoomBy(1 / 1.4)}>−</button>
-          <button aria-label="Centre on your traveler" onClick={() => size && setView(home(size))}>◎</button>
-          <button aria-label="Show the whole map" onClick={() => size && setView(whole(size))}>⤢</button>
+          <button aria-label="Centre on your traveler" onClick={() => size && glide(home(size))}>◎</button>
+          <button aria-label="Show the whole map" onClick={() => size && glide(whole(size))}>⤢</button>
         </div>
       </div>
       <p className="muted small">

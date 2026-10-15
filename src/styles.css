@@ -217,6 +217,11 @@ ul.chips .chip { cursor: default; }
 
 .dialog { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); max-width: 440px; padding: 1.5rem; }
 .dialog::backdrop { background: rgb(10 10 20 / 0.6); }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+.fade-in, .session, .summary { animation: fade-in 0.35s ease; }
+.dialog[open] { animation: pop-in 0.2s ease; }
+.dialog[open]::backdrop { animation: fade-in 0.2s ease; }
 .dialog h2 { color: var(--text); }
 
 button.danger { border-color: #a5525a; color: #f3b5b5; background: transparent; }

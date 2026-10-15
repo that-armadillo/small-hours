@@ -59,7 +59,7 @@ export function App() {
           ))}
         </nav>
       </header>
-      <main>
+      <main key={view} className="fade-in">
         {view === 'home' && (
           <Home
             onOpenWorld={(id) => {
