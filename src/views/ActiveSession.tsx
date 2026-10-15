@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { clock, duration, useCategoryName, useNow } from '../components'
+import { Bar, clock, duration, useCategoryName, useNow } from '../components'
 import { type ActiveSession, type CompletedSession, creditedMs, isPaused, isStale } from '../session/engine'
 import { useStore } from '../store'
 import { type WorldDefinition, creditWorld, worlds } from '../worlds'
@@ -23,6 +23,7 @@ export function ActiveSessionView({ active, onFinished }: Props) {
   const elapsed = creditedMs(active, now)
   const planned = active.plannedMs
   const reached = planned !== undefined && elapsed >= planned
+  const sessionBar = planned !== undefined && !immersive ? <Bar label="Session" value={elapsed} max={planned} /> : null
   const end = () => {
     const done = finish()
     if (done) onFinished(done, creditWorld(done))
@@ -52,9 +53,12 @@ export function ActiveSessionView({ active, onFinished }: Props) {
   return (
     <div className={`session ${paused ? 'is-paused' : ''}`}>
       {Scene ? (
-        <Scene session={active} elapsedMs={elapsed} paused={paused} immersive={immersive} />
+        <Scene session={active} elapsedMs={elapsed} paused={paused} immersive={immersive} hud={sessionBar} />
       ) : (
-        <div className="scene" aria-hidden="true" />
+        <>
+          <div className="scene" aria-hidden="true" />
+          {sessionBar && <div className="hud">{sessionBar}</div>}
+        </>
       )}
       <div className="session-ui">
         {!immersive && (
@@ -67,9 +71,6 @@ export function ActiveSessionView({ active, onFinished }: Props) {
         <p className="muted" aria-live="polite">
           {paused ? 'Resting. Take all the time you need.' : reached ? `Your planned ${duration(planned)} is complete. Keep going as long as you like.` : ''}
         </p>
-        {planned !== undefined && !immersive && (
-          <progress value={Math.min(elapsed, planned)} max={planned} aria-label="Planned time" />
-        )}
       </div>
       <div className={`session-bar${idle && !paused ? ' is-idle' : ''}`}>
         {immersive ? (

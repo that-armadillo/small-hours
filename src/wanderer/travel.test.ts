@@ -75,7 +75,7 @@ describe('previewJourney', () => {
     const { save, poi, away } = setup()
     const j = previewJourney(save, (away + 5) * MS_PER_TILE)
     expect(j).toMatchObject({ arrived: true, stepsTaken: away })
-    expect(j.destination).toEqual({ name: poi.name, known: true })
+    expect(j.destination).toEqual({ name: poi.name, known: true, type: poi.type })
   })
 
   it('has no destination when none is chosen', () => {

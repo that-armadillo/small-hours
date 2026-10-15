@@ -10,6 +10,8 @@ export interface SceneProps {
   elapsedMs: number
   paused: boolean
   immersive: boolean
+  /** Session-level readouts (e.g. the planned-time bar) for the scene to place in its corner HUD. */
+  hud?: ReactNode
 }
 
 // World registry. Shared code refers to worlds only through this list, never by hardcoded id.

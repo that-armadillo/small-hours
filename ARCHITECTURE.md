@@ -34,6 +34,6 @@ src/
 
 - [x] Phase 1: Foundation (categories, flexible/open-ended timer, pause, recovery, history, stats, persistence)
 - [ ] Phase 2: First playable Wanderer (done: generation, map, fog, destinations, travel, journey scene; next: destination-based session length)
-- [ ] Phase 3: Atmosphere and identity (done: day/night, weather, camp on rests over 60 s; pixel-art traveler frames; next: audio, more biomes, map transitions)
+- [ ] Phase 3: Atmosphere and identity (done: day/night, weather, camp on rests over 60 s; pixel-art traveler, richer biomes (bushes, flowers, rocks, snow caps) and a drawn landmark per place type shown on arrival; next: audio, map transitions)
 - [ ] Phase 4: Exploration rewards
 - [ ] Phase 5: Quality and longevity

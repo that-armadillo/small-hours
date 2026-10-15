@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { Bar } from '../components'
 import { useStore } from '../store'
 import type { SceneProps } from '../worlds'
 import type { Scene, SceneState } from './pixiScene'
@@ -6,7 +7,7 @@ import { MS_PER_TILE, isSave } from './save'
 import { Biome } from './generate'
 import { previewJourney } from './travel'
 
-export function WandererScene({ session, elapsedMs, paused, immersive }: SceneProps) {
+export function WandererScene({ session, elapsedMs, paused, immersive, hud }: SceneProps) {
   const raw = useStore((s) => s.worldSaves[session.worldId])
   const save = isSave(raw) ? raw : undefined
   const carry = save?.carryMs ?? 0
@@ -20,6 +21,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive }: ScenePr
     biome: journey?.biome ?? Biome.Grass,
     mode: paused ? 'rest' : walking ? 'walk' : 'stroll',
     arrived: !!journey?.arrived,
+    landmark: journey?.destination?.type,
   }
 
   const host = useRef<HTMLDivElement>(null)
@@ -47,7 +49,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive }: ScenePr
 
   useEffect(() => {
     scene.current?.set(state)
-  }, [state.biome, state.mode, state.arrived]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state.biome, state.mode, state.arrived, state.landmark]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const frac = walking ? ((carry + elapsedMs) % MS_PER_TILE) / MS_PER_TILE : 0
   const progress = journey?.arrived ? 1 : journey?.totalSteps ? Math.min(1, (journey.stepsTaken + frac) / journey.totalSteps) : 0
@@ -56,10 +58,15 @@ export function WandererScene({ session, elapsedMs, paused, immersive }: ScenePr
   return (
     <>
       <div className="scene" aria-hidden="true" ref={host} />
-      {!immersive && journey?.destination && (
-        <div className="journey-hud">
-          <p aria-live="polite">{journey.arrived ? `You reached ${name}.` : `Heading for ${name}`}</p>
-          {!journey.arrived && <progress value={progress} max={1} aria-label="Journey progress" />}
+      {!immersive && (journey?.destination || hud) && (
+        <div className="hud">
+          {journey?.destination && (
+            <>
+              <p className="hud-note" aria-live="polite">{journey.arrived ? `You reached ${name}.` : `Heading for ${name}`}</p>
+              {!journey.arrived && <Bar label="Journey" value={progress} max={1} />}
+            </>
+          )}
+          {hud}
         </div>
       )}
     </>

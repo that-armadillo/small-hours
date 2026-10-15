@@ -1,5 +1,5 @@
 import type { CompletedSession } from '../session/engine'
-import { Biome, type PointOfInterest, type Point, type Region, SIZE, distances, tileIndex } from './generate'
+import { Biome, type PointOfInterest, type PoiType, type Point, type Region, SIZE, distances, tileIndex } from './generate'
 import { MS_PER_TILE, type WandererSave, isSave, regionFor, reveal } from './save'
 
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
@@ -63,7 +63,7 @@ export function creditSession(save: unknown, session: CompletedSession) {
 export interface Journey {
   biome: Biome
   /** Present while a destination is set, including the moment it is reached. */
-  destination?: { name: string; known: boolean }
+  destination?: { name: string; known: boolean; type: PoiType }
   arrived: boolean
   /** Tiles walked so far, and the length of the whole trip from the saved position. */
   stepsTaken: number
@@ -82,7 +82,7 @@ export function previewJourney(save: WandererSave, creditedMs: number): Journey 
   const totalSteps = at(save.position)
   return {
     biome,
-    destination: { name: poi.name, known: out.explored[tileIndex(poi.x, poi.y)] === '1' },
+    destination: { name: poi.name, known: out.explored[tileIndex(poi.x, poi.y)] === '1', type: poi.type },
     arrived: at(out.position) === 0,
     stepsTaken: totalSteps - at(out.position),
     totalSteps,

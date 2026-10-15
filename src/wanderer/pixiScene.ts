@@ -1,5 +1,5 @@
 import { Application, Container, Graphics } from 'pixi.js'
-import { Biome, mulberry32 } from './generate'
+import { Biome, type PoiType, mulberry32 } from './generate'
 import { daylight, weatherAt } from './atmosphere'
 
 // Side-scrolling journey scene. Pure presentation: it is told what to show and never touches saves.
@@ -10,6 +10,8 @@ export interface SceneState {
   biome: Biome
   mode: Mode
   arrived: boolean
+  /** What stands at the destination; shown once the traveler arrives. */
+  landmark?: PoiType
 }
 export interface Scene {
   set(state: SceneState): void
@@ -22,7 +24,7 @@ const GROUND = 250
 const CAMP_AFTER_MS = 60_000 // a rest this long turns into a campsite
 const SPEED = { walk: 60, stroll: 18, rest: 0 } // design units per second
 
-type Kind = 'hills' | 'peaks' | 'trees' | 'flat'
+type Kind = 'hills' | 'peaks' | 'trees' | 'bushes' | 'rocks' | 'flat'
 interface Layer {
   kind: Kind
   color: number
@@ -34,24 +36,34 @@ interface Layer {
   /** Trees per strip, or light flecks per strip for flat layers. */
   count?: number
   fleck?: number
+  /** Snow on peak tips. */
+  snow?: boolean
+  /** Ground scatter: flowers, mushrooms. */
+  deco?: { colors: number[]; count: number }
 }
 
 const BIOMES: Record<number, Layer[]> = {
   [Biome.Grass]: [
     { kind: 'hills', color: 0x4b4a70, base: 175, amp: 35, speed: 0.08 },
     { kind: 'hills', color: 0x5d7f4d, base: 208, amp: 22, speed: 0.25 },
-    { kind: 'flat', color: 0x6f9a4f, base: GROUND, amp: 0, speed: 1, count: 40, fleck: 0x8cb565 },
+    { kind: 'bushes', color: 0x4f7a3f, base: 238, amp: 9, speed: 0.55, count: 10 },
+    { kind: 'flat', color: 0x6f9a4f, base: GROUND, amp: 0, speed: 1, count: 40, fleck: 0x8cb565,
+      deco: { colors: [0xf3ece0, 0xe8c25a, 0xd9708a], count: 26 } },
   ],
   [Biome.Forest]: [
     { kind: 'hills', color: 0x3e3d62, base: 175, amp: 30, speed: 0.08 },
     { kind: 'trees', color: 0x2b4d2c, base: 215, amp: 40, speed: 0.3, count: 34 },
     { kind: 'trees', color: 0x1f3a22, base: 240, amp: 70, speed: 0.6, count: 12 },
-    { kind: 'flat', color: 0x3f6b3c, base: GROUND, amp: 0, speed: 1, count: 40, fleck: 0x5a8a4c },
+    { kind: 'bushes', color: 0x24472a, base: 246, amp: 8, speed: 0.8, count: 8 },
+    { kind: 'flat', color: 0x3f6b3c, base: GROUND, amp: 0, speed: 1, count: 40, fleck: 0x5a8a4c,
+      deco: { colors: [0xc9553f, 0xe8dcc0, 0x7a6ac0], count: 16 } },
   ],
   [Biome.Hills]: [
-    { kind: 'peaks', color: 0x4b4a70, base: 175, amp: 80, speed: 0.08 },
-    { kind: 'peaks', color: 0x6f6458, base: 212, amp: 55, speed: 0.25 },
-    { kind: 'flat', color: 0x8a7d6b, base: GROUND, amp: 0, speed: 1, count: 40, fleck: 0xa89a85 },
+    { kind: 'peaks', color: 0x4b4a70, base: 175, amp: 80, speed: 0.08, snow: true },
+    { kind: 'peaks', color: 0x6f6458, base: 212, amp: 55, speed: 0.25, snow: true },
+    { kind: 'rocks', color: 0x6a6258, base: 244, amp: 11, speed: 0.7, count: 9, fleck: 0x8a8070 },
+    { kind: 'flat', color: 0x8a7d6b, base: GROUND, amp: 0, speed: 1, count: 40, fleck: 0xa89a85,
+      deco: { colors: [0x6a6258, 0xb0a28a], count: 14 } },
   ],
 }
 
@@ -81,6 +93,15 @@ function drawStrip(g: Graphics, l: Layer, seed: number) {
       g.rect(x, l.base - l.amp * wave, 4, H)
     }
     g.fill(l.color)
+    if (l.snow) {
+      const p2 = p
+      for (let x = 0; x < W; x += 4) {
+        const t = x / W
+        const wave = 0.7 * tri(t * 5 + p2) + 0.3 * tri(t * 11)
+        if (wave > 0.78) g.rect(x, l.base - l.amp * wave, 4, 4 + (wave - 0.78) * 110)
+      }
+      g.fill(0xe8ecf4)
+    }
   } else if (l.kind === 'trees') {
     g.rect(0, l.base, W, H).fill(l.color)
     for (let i = 0; i < (l.count ?? 0); i++) {
@@ -90,10 +111,33 @@ function drawStrip(g: Graphics, l: Layer, seed: number) {
       for (let r = 0; r < 6; r++) g.rect(cx - ((r + 1) * h) / 12, l.base - h + r * row, ((r + 1) * h) / 6, row + 1)
       g.fill(l.color)
     }
+  } else if (l.kind === 'bushes' || l.kind === 'rocks') {
+    g.rect(0, l.base, W, H).fill(l.color)
+    // Stepped mounds read as round at this resolution; rocks are flatter and get a light top edge.
+    const tiers = l.kind === 'bushes' ? [0.55, 0.85, 1] : [0.4, 0.75, 1]
+    for (let i = 0; i < (l.count ?? 0); i++) {
+      const cx = rnd() * W
+      const r = l.amp * (0.7 + rnd() * 0.7)
+      const th = (l.kind === 'bushes' ? r : r * 0.6) / tiers.length
+      tiers.forEach((w, k) => g.rect(cx - r * w, l.base - (k + 1) * th, 2 * r * w, th + 1))
+    }
+    g.fill(l.color)
+    if (l.kind === 'rocks') {
+      const rnd2 = mulberry32(seed + 5)
+      for (let i = 0; i < (l.count ?? 0); i++) g.rect(rnd2() * W, l.base - l.amp * 0.5, 5, 2)
+      g.fill(l.fleck ?? l.color)
+    }
   } else {
     g.rect(0, l.base, W, H).fill(l.color)
     for (let i = 0; i < (l.count ?? 0); i++) g.rect(rnd() * W, l.base + 4 + rnd() * 30, 6, 2)
     g.fill(l.fleck ?? l.color)
+    const d = l.deco
+    for (let i = 0; i < (d?.count ?? 0); i++) {
+      const x = rnd() * W
+      const y = l.base + 6 + rnd() * 34
+      g.rect(x, y, 1, 3).fill(0x3f6b3c) // stem
+      g.rect(x - 1, y - 2, 3, 2).fill(d!.colors[i % d!.colors.length])
+    }
   }
 }
 
@@ -200,11 +244,58 @@ function buildTent() {
   return g
 }
 
-function buildLandmark() {
+// Landmarks are drawn standing on y = 0, centred on x = 0. Each is a handful of rects.
+const STONE = 0x6f6a7a
+const DARK = 0x2a2438
+const LIT = 0xf2b880
+function buildLandmark(type: PoiType) {
   const g = new Graphics()
-  g.rect(0, -50, 16, 50).fill(0x2a2438)
-  g.rect(-3, -58, 22, 8).fill(0x2a2438)
-  g.rect(6, -34, 4, 7).fill(0xf2b880)
+  const r = (x: number, y: number, w: number, h: number, c: number) => g.rect(x, y, w, h).fill(c)
+  switch (type) {
+    case 'watchtower':
+      r(-8, -46, 16, 46, STONE); r(-11, -54, 22, 8, STONE); r(-11, -57, 5, 3, STONE); r(6, -57, 5, 3, STONE)
+      r(-2, -34, 4, 7, LIT); r(0, -70, 1, 14, DARK); r(1, -70, 9, 5, 0xb0413e)
+      break
+    case 'ruins':
+      r(-26, -28, 7, 28, STONE); r(-8, -40, 7, 40, STONE); r(-9, -42, 4, 2, STONE)
+      r(10, -16, 7, 16, STONE); r(22, -8, 10, 8, STONE); r(-27, -33, 30, 5, STONE)
+      break
+    case 'village':
+      for (const [x, w, h] of [[-34, 22, 18], [-6, 26, 24], [26, 20, 16]]) {
+        r(x, -h, w, h, 0x8a6a4c)
+        g.poly([x - 3, -h, x + w / 2, -h - 12, x + w + 3, -h]).fill(0xb0413e)
+        r(x + w / 2 - 2, -h + 5, 4, 5, LIT)
+      }
+      break
+    case 'campsite':
+      for (const x of [-22, 6]) {
+        g.poly([x, 0, x + 17, -26, x + 34, 0]).fill(x < 0 ? 0xc9784a : 0x7a8a5a)
+        g.poly([x + 17, -14, x + 11, 0, x + 23, 0]).fill(0x3a2418)
+      }
+      r(-4, -4, 8, 4, 0x5a3e2b); r(-2, -9, 4, 5, 0xff8a30)
+      break
+    case 'clearing':
+      r(-22, -4, 44, 4, 0xcfd8a0) // a pale patch of sunlit grass
+      r(-6, -12, 12, 12, 0x8a5a3c); r(-6, -14, 12, 3, 0xc9a070)
+      for (const x of [-18, -12, 11, 17]) { r(x, -7, 1, 7, 0x3f6b3c); r(x - 1, -9, 3, 3, 0xe8c25a) }
+      break
+    case 'shrine':
+      r(-14, -40, 4, 40, 0xb0413e); r(10, -40, 4, 40, 0xb0413e); r(-20, -46, 40, 5, 0xb0413e); r(-16, -36, 32, 3, 0xb0413e)
+      r(-3, -22, 6, 6, 0xf3ece0); r(-5, 0, 10, 4, STONE)
+      break
+    case 'ancient-tree':
+      r(-9, -64, 18, 64, 0x5a3e2b); r(-18, -6, 36, 6, 0x5a3e2b)
+      r(-34, -92, 68, 18, 0x2b4d2c); r(-26, -108, 52, 18, 0x3f6b3c); r(-14, -118, 28, 12, 0x4f7a3f); r(-30, -76, 60, 14, 0x24472a)
+      break
+    case 'cave':
+      r(-34, -12, 68, 12, 0x6a6258); r(-26, -24, 52, 12, 0x6a6258); r(-16, -34, 32, 10, 0x7a7266)
+      r(-9, -22, 18, 22, 0x120f1a); r(-6, -26, 12, 4, 0x120f1a)
+      break
+    case 'overlook':
+      r(-30, -6, 60, 6, 0x8a7d6b); r(-30, -22, 3, 16, 0x5a3e2b); r(27, -22, 3, 16, 0x5a3e2b)
+      r(-30, -22, 60, 2, 0x5a3e2b); r(-6, -34, 2, 28, 0x5a3e2b); r(-4, -34, 14, 7, 0xc9a070)
+      break
+  }
   return g
 }
 
@@ -258,15 +349,18 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   root.addChildAt(clouds, aboveLayers)
   root.addChildAt(mist, aboveLayers)
 
-  const landmark = buildLandmark()
-  landmark.y = GROUND + 4
-  landmark.alpha = 0
+  const landmarks = (['watchtower', 'ruins', 'village', 'campsite', 'clearing', 'shrine', 'ancient-tree', 'cave', 'overlook'] as PoiType[]).map((type) => {
+    const g = buildLandmark(type)
+    g.y = GROUND + 4
+    g.alpha = 0
+    return { type, g }
+  })
   const tent = buildTent()
   tent.y = GROUND + 4
   tent.alpha = 0
   const traveler = buildTraveler()
   traveler.c.y = GROUND + 4
-  root.addChild(landmark, tent, traveler.c)
+  root.addChild(...landmarks.map((l) => l.g), tent, traveler.c)
 
   const overlay = new Graphics().rect(-W, 0, W * 5, H).fill(0xffffff)
   const glow = new Graphics()
@@ -294,7 +388,7 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     const s = app.screen.height / H
     root.scale.set(s)
     traveler.c.x = Math.max(60, (app.screen.width / s) * 0.4)
-    landmark.x = traveler.c.x + 60
+    for (const l of landmarks) l.g.x = traveler.c.x + 100
     tent.x = traveler.c.x + 40
     flame.x = glow.x = traveler.c.x + 26
     flame.y = GROUND + 4
@@ -318,7 +412,7 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
       for (const p of s.parts) p.strip.x = -((offset * p.speed) % W)
     }
     snap = false
-    landmark.alpha += ((state.arrived ? 1 : 0) - landmark.alpha) * Math.min(1, dt)
+    for (const l of landmarks) l.g.alpha += ((state.arrived && state.landmark === l.type ? 1 : 0) - l.g.alpha) * Math.min(1, dt)
     // Moving figure bobs and swings its legs; a resting one sits down with its legs stretched out in front.
     const resting = state.mode === 'rest'
     if (resting && !restSince) restSince = performance.now()
