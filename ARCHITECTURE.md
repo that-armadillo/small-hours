@@ -30,10 +30,27 @@ src/
 
 - **Sky is wall-clock, not credited time.** `atmosphere.ts` derives light (20 min day) and weather (7 min slots, seeded) purely from `Date.now()`, so it is deterministic, never pauses, and has no effect on travel. A rest in the scene turns into a camp after 60 s (tracked inside `pixiScene.ts`, presentation only).
 
+- **Store migrations.** `migrate.ts` holds `STORE_VERSION` (2) and a `migrate(persisted, version)` chain with one step per version. v1 → v2 is a no-op that keeps all data. Add a step there, with a test, whenever the stored shape changes. World saves are migrated by their own world, not here.
+- **Journal lives in the Wanderer save.** `journal.ts` appends one entry (place id/name/type/biome, session end date, credited time, session id) when `travel` arrives somewhere. It skips a place or session already recorded, on top of the `lastSessionId` guard, so re-finishing never duplicates. The field is optional, so older saves stay valid with no migration; a malformed journal makes `isSave` fail and the save is left untouched.
+- **Cosmetics are derived, never earned by speed.** `cosmetics.ts`: each land biome unlocks one cloak palette once the journal has an arrival in it. Only the chosen id is saved (`palette`); an unlocked-ness check falls back to the default. Palettes touch colours only (`pixiScene.ts` traveler frames, map dot), never travel, rewards or progress.
+- **Audio is presentation-only and off by default.** `wanderer/audio.ts` synthesizes wind (per biome, duller at night), footsteps and an arrival chime with WebAudio, no assets. The `sound` setting is in the store and toggled in Settings. The context is created only after a user gesture, footsteps stop on pause (wind continues), and every call is try/caught so missing WebAudio is silence. It never touches time accounting.
+
 ## Phases
 
 - [x] Phase 1: Foundation (categories, flexible/open-ended timer, pause, recovery, history, stats, persistence)
 - [ ] Phase 2: First playable Wanderer (done: generation, map, fog, destinations, travel, journey scene; next: destination-based session length)
-- [ ] Phase 3: Atmosphere and identity (done: day/night, weather, camp on rests over 60 s; pixel-art traveler, richer biomes (bushes, flowers, rocks, snow caps) and a drawn landmark per place type shown on arrival; next: audio, map transitions)
-- [ ] Phase 4: Exploration rewards
-- [ ] Phase 5: Quality and longevity
+- [x] Phase 3: Atmosphere and identity (day/night, weather, camp on rests over 60 s; pixel-art traveler, richer biomes and a drawn landmark per place type; map transitions)
+- [ ] Phase 4: Exploration rewards (deliverables: landmark discoveries, simple collectibles, journal, achievements, expedition summaries, character cosmetics, map and exploration statistics. Acceptance: completing an expedition can unlock a landmark, update the map, create a journal entry and award an achievement without duplicating rewards)
+  - [ ] Landmark discoveries
+  - [ ] Simple collectibles
+  - [x] Journal
+  - [ ] Achievements (no streaks or penalties)
+  - [ ] Expedition summaries
+  - [x] Character cosmetics
+  - [ ] Map and exploration statistics
+- [ ] Phase 5: Quality and longevity (deliverables: additional generated regions, expanded content templates, more varied points of interest, save migrations, background-session recovery, performance, accessibility, optional YouTube integration, save import/export, more complete settings. Acceptance: reliable across long sessions, refreshes, world expansion and repeated use)
+  - [ ] Additional generated regions, richer content templates and points of interest
+  - [ ] Save migrations (done: store `migrate` scaffold; next: real steps as shapes change)
+  - [ ] Background-session recovery, performance, accessibility pass
+  - [ ] Save import/export, more complete settings, optional YouTube integration
+- Audio (Phase 3 leftover) is done: see Decisions.
