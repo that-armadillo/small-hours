@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CompletedSession } from '../session/engine'
 import { distances, tileIndex } from './generate'
 import { MS_PER_TILE, newSave, regionFor } from './save'
-import { previewJourney, timeToDestination, travel } from './travel'
+import { previewJourney, routeFrom, timeToDestination, travel } from './travel'
 
 const session = (id: string, steps: number, extraMs = 0): CompletedSession => ({
   id, worldId: 'wanderer', startedAt: 0, endedAt: 0, creditedMs: steps * MS_PER_TILE + extraMs,
@@ -95,5 +95,18 @@ describe('timeToDestination', () => {
 
   it('is undefined with no destination', () => {
     expect(timeToDestination({ ...setup().save, destination: undefined })).toBeUndefined()
+  })
+})
+
+describe('routeFrom', () => {
+  it('is a connected walk of the right length that ends at the destination', () => {
+    const { save, poi, away } = setup()
+    const path = routeFrom(regionFor(save), save.position, poi)
+    expect(path).toHaveLength(away)
+    expect(path.at(-1)).toEqual({ x: poi.x, y: poi.y })
+    const all = [save.position, ...path]
+    for (let i = 1; i < all.length; i++) {
+      expect(Math.abs(all[i].x - all[i - 1].x) + Math.abs(all[i].y - all[i - 1].y)).toBe(1)
+    }
   })
 })

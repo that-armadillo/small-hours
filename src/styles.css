@@ -98,16 +98,35 @@ section { margin-bottom: 2.5rem; }
   background: linear-gradient(transparent, rgb(15 14 28 / 0.85)); }
 .world-banner h2 { font-size: 2rem; color: var(--text); margin: 0; }
 .world-banner p { margin: 0.25rem 0 1.25rem; }
-.wanderer { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1.5rem; align-items: start; }
-@media (max-width: 760px) { .wanderer { grid-template-columns: 1fr; } }
-.map-frame { min-width: 0; }
-.map-canvas { display: block; width: 100%; max-width: 640px; aspect-ratio: 1; image-rendering: pixelated; border-radius: var(--radius); border: 1px solid var(--line); background: #1a1930; }
-.wanderer h3 { margin: 0 0 0.5rem; font-weight: 600; }
-.destinations { list-style: none; padding: 0; margin: 0; }
-.destinations li { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.55rem 0.75rem; border-radius: 10px; cursor: pointer; }
-.destinations li[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--accent, #f2b880); }
-.destinations li:hover, .destinations li:focus-visible { background: var(--surface); }
-.destinations li > :last-child { white-space: nowrap; }
+.wanderer { display: grid; gap: 0.75rem; }
+.map-viewport {
+  position: relative; overflow: hidden; width: 100%; height: min(70vh, 720px); min-height: 320px;
+  border-radius: var(--radius); border: 1px solid var(--line); background: #1a1930;
+  cursor: grab; touch-action: none; user-select: none;
+}
+.map-viewport:active { cursor: grabbing; }
+.map-stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; will-change: transform; }
+.map-stage canvas { position: absolute; top: 0; left: 0; display: block; image-rendering: pixelated; }
+.poi {
+  position: absolute; transform: translate(-50%, -50%); padding: 0; border: 0; background: none; border-radius: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer;
+}
+.poi:disabled { opacity: 1; cursor: default; }
+.poi-dot { width: 14px; height: 14px; background: var(--accent); border: 2px solid #2a1d12; box-shadow: inset 0 0 0 2px #fff3dc33; transform: rotate(45deg); transition: transform 0.15s; }
+.poi.rumour .poi-dot { width: 18px; height: 18px; border-radius: 50%; background: #2c2a4a; border: 1px solid #5a548c; transform: none; position: relative; }
+.poi.rumour .poi-dot::after { content: '?'; position: absolute; inset: 0; display: grid; place-items: center; color: #b3acdc; font-size: 12px; font-weight: 700; }
+.poi:hover:not(:disabled) .poi-dot, .poi:focus-visible .poi-dot { transform: rotate(45deg) scale(1.3); }
+.poi.rumour:hover .poi-dot, .poi.rumour:focus-visible .poi-dot { transform: scale(1.25); }
+.poi.is-target .poi-dot { box-shadow: 0 0 0 3px var(--accent); }
+.poi:disabled .poi-dot { opacity: 0.6; }
+.poi-label { position: absolute; top: 100%; margin-top: 2px; white-space: nowrap; font-size: 0.75rem; color: var(--text); text-shadow: 0 1px 3px #000, 0 0 6px #000; pointer-events: none; }
+.map-tip {
+  position: absolute; transform: translate(-50%, calc(-100% - 18px)); display: grid; gap: 1px; text-align: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0.4rem 0.75rem; pointer-events: none; white-space: nowrap;
+}
+.map-tip.below { transform: translate(-50%, 18px); }
+.map-controls { position: absolute; top: 0.6rem; right: 0.6rem; display: grid; gap: 0.35rem; }
+.map-controls button { width: 2.2rem; height: 2.2rem; padding: 0; display: grid; place-items: center; font-size: 1.1rem; }
 .map-placeholder { border: 1px dashed var(--line); border-radius: var(--radius); padding: 2.5rem 1rem; text-align: center; }
 
 .sessions, .bars, .category-list { list-style: none; padding: 0; margin: 0; }
@@ -171,6 +190,16 @@ ul.chips .chip { cursor: default; }
 .is-paused .scene { filter: brightness(0.7) saturate(0.8); }
 .journey-hud { position: absolute; top: 1.5rem; left: 0; right: 0; text-align: center; pointer-events: none; text-shadow: 0 1px 6px rgb(0 0 0 / 0.5); }
 .journey-hud p { margin: 0 0 0.4rem; }
+.session-bar {
+  position: fixed; left: 0; right: 0; bottom: 1.25rem; display: flex; justify-content: center; flex-wrap: wrap; gap: 0.5rem; padding: 0 16px;
+  transition: opacity 0.6s;
+}
+.session-bar.is-idle:not(:focus-within) { opacity: 0; }
+.session-bar button { padding: 0.35rem 0.95rem; font-size: 0.9rem; background: rgb(38 37 64 / 0.7); backdrop-filter: blur(6px); }
+.session-bar button.primary { background: var(--accent); }
+.session-bar button.ghost { background: transparent; backdrop-filter: none; }
+.dialog.map-overlay { width: min(1120px, 96vw); max-width: none; padding: 1rem; }
+.map-overlay .actions { margin-top: 0.75rem; }
 .session-ui { position: relative; text-align: center; padding: 16px; max-width: 560px; }
 .session-label { font-size: 1.1rem; margin: 0; }
 .timer { font-size: clamp(3.5rem, 14vw, 7rem); font-variant-numeric: tabular-nums; margin: 0.25rem 0; font-weight: 300; }

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { duration } from '../components'
 import { useStore } from '../store'
-import { Biome, type PointOfInterest, type Region, SIZE, distances, hash, tileIndex } from './generate'
+import { Biome, SIZE, distances, tileIndex } from './generate'
+import { TILE, WORLD, drawOverlay, drawTerrain } from './mapRender'
 import { MS_PER_TILE, type WandererSave, isSave, newSave, regionFor } from './save'
+import { routeFrom, travel } from './travel'
+import { type View, centerOn, clampView, minZoom, zoomAt } from './viewport'
 
 const WORLD_ID = 'wanderer'
-const TILE = 8 // canvas pixels per tile; CSS scales it up crisply
 
 const RUMOURS: Record<Biome, string> = {
   [Biome.Water]: 'Something by the water',
@@ -21,174 +23,260 @@ const BIOME_NAMES: Record<Biome, string> = {
   [Biome.Hills]: 'in the foothills',
 }
 
-export function WandererPanel() {
+export interface PanelProps {
+  /** Look but don't touch: used during a session, where the destination can't be changed. */
+  readOnly?: boolean
+  /** Credited time of the running session; the map then shows where the traveler is right now. */
+  liveMs?: number
+}
+
+export function WandererPanel({ readOnly, liveMs }: PanelProps) {
   const raw = useStore((s) => s.worldSaves[WORLD_ID])
   const saveWorld = useStore((s) => s.saveWorld)
   const valid = isSave(raw)
 
   // First visit (or a reset): create the world. An unreadable save is kept, not overwritten.
   useEffect(() => {
-    if (raw === undefined) saveWorld(WORLD_ID, newSave())
-  }, [raw, saveWorld])
+    if (raw === undefined && !readOnly) saveWorld(WORLD_ID, newSave())
+  }, [raw, saveWorld, readOnly])
 
   if (!valid) return raw === undefined ? null : <p className="muted">This world's save couldn't be read.</p>
-  return <WandererMap save={raw} />
+  return <WandererMap stored={raw} readOnly={readOnly} liveMs={liveMs} />
 }
 
-function WandererMap({ save }: { save: WandererSave }) {
-  const saveWorld = useStore((s) => s.saveWorld)
-  const region = regionFor(save)
-  const [highlight, setHighlight] = useState<string>()
-  const dist = useMemo(() => distances(region, save.position), [region, save.position])
-  const isExplored = (p: { x: number; y: number }) => save.explored[tileIndex(p.x, p.y)] === '1'
+const MAP_ID = 'wanderer-map'
+const INITIAL_ZOOM = 2
+const PAN_STEP = 80
 
-  const destinations = region.pois
-    .map((p) => ({ poi: p, steps: dist[tileIndex(p.x, p.y)] }))
-    .filter((d) => d.steps > 0)
-    .sort((a, b) => a.steps - b.steps)
+function WandererMap({ stored, readOnly, liveMs }: { stored: WandererSave } & PanelProps) {
+  const saveWorld = useStore((s) => s.saveWorld)
+  // Mid-session, show the same preview the journey scene uses; it only changes when a whole tile is walked.
+  const steps = Math.floor(((stored.carryMs ?? 0) + (liveMs ?? 0)) / MS_PER_TILE)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const save = useMemo(() => (liveMs === undefined ? stored : travel(stored, { id: 'live', creditedMs: liveMs }).save), [stored, steps])
+  const region = regionFor(save)
+  const dist = useMemo(() => distances(region, save.position), [region, save.position])
+
+  const viewport = useRef<HTMLDivElement>(null)
+  const terrain = useRef<HTMLCanvasElement>(null)
+  const overlay = useRef<HTMLCanvasElement>(null)
+  const [size, setSize] = useState<{ w: number; h: number }>()
+  const [view, setView] = useState<View>()
+  const [hover, setHover] = useState<string>()
+  const [focus, setFocus] = useState<string>()
+  const active = hover ?? focus
+  const ready = !!view // canvases only mount once the view exists
+  const sizeRef = useRef(size)
+  sizeRef.current = size
+  const gesture = useRef({ moved: 0, pinch: 0, pointers: new Map<number, { x: number; y: number }>() })
+
+  const isExplored = (p: { x: number; y: number }) => save.explored[tileIndex(p.x, p.y)] === '1'
+  const eta = (steps: number) => Math.max(0, steps * MS_PER_TILE - (save.carryMs ?? 0))
+  const pois = region.pois.map((poi) => ({ poi, steps: dist[tileIndex(poi.x, poi.y)] }))
   const exploredPct = Math.round((save.explored.split('1').length - 1) / (SIZE * SIZE) * 100)
   const here = region.tiles[tileIndex(save.position.x, save.position.y)] as Biome
+  const home = (s: { w: number; h: number }) =>
+    centerOn(save.position.x * TILE + TILE / 2, save.position.y * TILE + TILE / 2, INITIAL_ZOOM, s.w, s.h, WORLD)
+  const whole = (s: { w: number; h: number }) => centerOn(WORLD / 2, WORLD / 2, minZoom(s.w, s.h, WORLD), s.w, s.h, WORLD)
+
+  useEffect(() => {
+    const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }))
+    ro.observe(viewport.current!)
+    return () => ro.disconnect()
+  }, [])
+  useEffect(() => {
+    if (size) setView((v) => (v ? clampView(v, size.w, size.h, WORLD) : readOnly ? whole(size) : home(size)))
+  }, [size]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Pinch (and ctrl/cmd + wheel) zooms; a plain scroll is left alone so the page can still scroll past the map.
+  // Chrome and Firefox report a trackpad pinch as ctrl+wheel; Safari sends its own gesture events.
+  useEffect(() => {
+    const el = viewport.current!
+    const zoom = (factor: number, cx: number, cy: number) => {
+      const s = sizeRef.current
+      const r = el.getBoundingClientRect()
+      if (s) setView((v) => v && zoomAt(v, factor, cx - r.left, cy - r.top, s.w, s.h, WORLD))
+    }
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      zoom(Math.exp(-Math.max(-20, Math.min(20, e.deltaY)) * 0.01), e.clientX, e.clientY)
+    }
+    let last = 1
+    const onGestureStart = (e: Event) => {
+      e.preventDefault()
+      last = 1
+    }
+    const onGestureChange = (e: Event) => {
+      e.preventDefault()
+      const g = e as Event & { scale: number; clientX: number; clientY: number }
+      zoom(g.scale / last, g.clientX, g.clientY)
+      last = g.scale
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    el.addEventListener('gesturestart', onGestureStart)
+    el.addEventListener('gesturechange', onGestureChange)
+    return () => {
+      el.removeEventListener('wheel', onWheel)
+      el.removeEventListener('gesturestart', onGestureStart)
+      el.removeEventListener('gesturechange', onGestureChange)
+    }
+  }, [])
+
+  useEffect(() => {
+    const ctx = terrain.current?.getContext('2d')
+    if (ctx) drawTerrain(ctx, region, save.explored)
+  }, [region, save.explored, ready])
+
+  const routes = useMemo(() => {
+    const out: { path: { x: number; y: number }[]; color: string; alpha: number }[] = []
+    const target = region.pois.find((p) => p.id === save.destination)
+    if (target) out.push({ path: routeFrom(region, save.position, target), color: '#f2b880', alpha: 0.95 })
+    const peek = region.pois.find((p) => p.id === active)
+    if (peek && peek.id !== save.destination && dist[tileIndex(peek.x, peek.y)] > 0) {
+      out.push({ path: routeFrom(region, save.position, peek), color: '#f3ece0', alpha: 0.6 })
+    }
+    return out
+  }, [region, save.position, save.destination, active, dist])
+  useEffect(() => {
+    const ctx = overlay.current?.getContext('2d')
+    if (ctx) drawOverlay(ctx, save.position, routes)
+  }, [routes, save.position, ready])
+
+  const zoomBy = (f: number) => size && setView((v) => v && zoomAt(v, f, size.w / 2, size.h / 2, size.w, size.h, WORLD))
+  const panBy = (dx: number, dy: number) => size && setView((v) => v && clampView({ ...v, x: v.x + dx, y: v.y + dy }, size.w, size.h, WORLD))
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    const g = gesture.current
+    g.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (g.pointers.size === 1) g.moved = 0
+    if (g.pointers.size === 2) {
+      const [a, b] = [...g.pointers.values()]
+      g.pinch = Math.hypot(a.x - b.x, a.y - b.y)
+    }
+  }
+  const onPointerMove = (e: React.PointerEvent) => {
+    const g = gesture.current
+    const prev = g.pointers.get(e.pointerId)
+    const s = sizeRef.current
+    if (!prev || !s) return
+    g.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (g.pointers.size === 1) {
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y
+      g.moved += Math.abs(dx) + Math.abs(dy)
+      // Capture only once it's a drag, so a plain click still reaches the marker underneath.
+      if (g.moved > 5) {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        setView((v) => v && clampView({ ...v, x: v.x + dx, y: v.y + dy }, s.w, s.h, WORLD))
+      }
+    } else if (g.pointers.size === 2) {
+      const [a, b] = [...g.pointers.values()]
+      const d = Math.hypot(a.x - b.x, a.y - b.y)
+      const r = e.currentTarget.getBoundingClientRect()
+      if (g.pinch) setView((v) => v && zoomAt(v, d / g.pinch, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, s.w, s.h, WORLD))
+      g.pinch = d
+      g.moved += 10
+    }
+  }
+  const onPointerEnd = (e: React.PointerEvent) => {
+    gesture.current.pointers.delete(e.pointerId)
+    gesture.current.pinch = 0
+  }
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget) return
+    const keys: Record<string, () => unknown> = {
+      '+': () => zoomBy(1.4), '=': () => zoomBy(1.4), '-': () => zoomBy(1 / 1.4),
+      ArrowLeft: () => panBy(PAN_STEP, 0), ArrowRight: () => panBy(-PAN_STEP, 0),
+      ArrowUp: () => panBy(0, PAN_STEP), ArrowDown: () => panBy(0, -PAN_STEP),
+    }
+    if (keys[e.key]) {
+      e.preventDefault()
+      keys[e.key]()
+    }
+  }
+
+  const tip = pois.find((p) => p.poi.id === active)
+  const pos = (p: { x: number; y: number }) =>
+    view && { left: view.x + (p.x + 0.5) * TILE * view.k, top: view.y + (p.y + 0.5) * TILE * view.k }
 
   return (
     <div className="wanderer">
-      <div className="map-frame">
-        <MapCanvas region={region} save={save} highlight={highlight ?? save.destination} />
-        <p className="muted small">
-          Your traveler waits {BIOME_NAMES[here]}. {exploredPct}% of this region explored.
-        </p>
-      </div>
-      <div>
-        <h3 className="small muted">Destinations</h3>
-        <ul className="destinations">
-          {destinations.map(({ poi, steps }) => (
-            <li
+      <div
+        id={MAP_ID}
+        ref={viewport}
+        className="map-viewport"
+        tabIndex={0}
+        role="group"
+        aria-label="Map of the region. Arrow keys move the view, plus and minus zoom. Tab to reach the places."
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onKeyDown={onKeyDown}
+      >
+        {view && (
+          <div className="map-stage" style={{ width: WORLD, height: WORLD, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+            <canvas ref={terrain} width={WORLD} height={WORLD} aria-hidden="true" />
+            <canvas ref={overlay} width={WORLD} height={WORLD} aria-hidden="true" />
+          </div>
+        )}
+
+        {view && size && pois.map(({ poi, steps }) => {
+          const known = isExplored(poi)
+          const target = save.destination === poi.id
+          const name = known ? poi.name : `${RUMOURS[poi.biome]}`
+          return (
+            <button
               key={poi.id}
-              tabIndex={0}
-              role="button"
-              aria-pressed={save.destination === poi.id}
-              onClick={() => saveWorld(WORLD_ID, { ...save, destination: save.destination === poi.id ? undefined : poi.id })}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  e.currentTarget.click()
+              className={`poi ${known ? 'known' : 'rumour'}${target ? ' is-target' : ''}`}
+              style={pos(poi)}
+              disabled={steps <= 0}
+              aria-pressed={readOnly ? undefined : target}
+              aria-label={steps > 0 ? `${name}, about ${duration(eta(steps))}` : `${name}, you are here`}
+              onClick={() => {
+                if (!readOnly && gesture.current.moved <= 5) saveWorld(WORLD_ID, { ...save, destination: target ? undefined : poi.id })
+              }}
+              onMouseEnter={() => setHover(poi.id)}
+              onMouseLeave={() => setHover(undefined)}
+              onFocus={() => {
+                setFocus(poi.id)
+                const { left, top } = pos(poi)!
+                if (left < 20 || top < 20 || left > size.w - 20 || top > size.h - 20) {
+                  setView(centerOn(poi.x * TILE + TILE / 2, poi.y * TILE + TILE / 2, view.k, size.w, size.h, WORLD))
                 }
               }}
-              onMouseEnter={() => setHighlight(poi.id)}
-              onMouseLeave={() => setHighlight(undefined)}
-              onFocus={() => setHighlight(poi.id)}
-              onBlur={() => setHighlight(undefined)}
+              onBlur={() => setFocus(undefined)}
             >
-              <span>{isExplored(poi) ? poi.name : <span className="muted">{RUMOURS[poi.biome]}…</span>}</span>
-              <span className="muted small">~{duration(Math.max(0, steps * MS_PER_TILE - (save.carryMs ?? 0)))}</span>
-            </li>
-          ))}
-        </ul>
+              <span className="poi-dot" aria-hidden="true" />
+              {known && view.k >= 1.5 && <span className="poi-label" aria-hidden="true">{poi.name}</span>}
+            </button>
+          )
+        })}
+
+        {tip && size && view && tip.steps > 0 && (
+          <div
+            className={`map-tip${pos(tip.poi)!.top < 90 ? ' below' : ''}`}
+            style={{ ...pos(tip.poi), left: Math.min(size.w - 110, Math.max(110, pos(tip.poi)!.left)) }}
+            aria-hidden="true"
+          >
+            <strong>{isExplored(tip.poi) ? tip.poi.name : `${RUMOURS[tip.poi.biome]}…`}</strong>
+            <span>~{duration(eta(tip.steps))} away</span>
+            <span className="muted small">
+              {save.destination === tip.poi.id ? (readOnly ? 'Heading here' : 'Heading here · click to clear') : readOnly ? '' : 'Click to head there'}
+            </span>
+          </div>
+        )}
+
+        <div className="map-controls">
+          <button aria-label="Zoom in" onClick={() => zoomBy(1.4)}>+</button>
+          <button aria-label="Zoom out" onClick={() => zoomBy(1 / 1.4)}>−</button>
+          <button aria-label="Centre on your traveler" onClick={() => size && setView(home(size))}>◎</button>
+          <button aria-label="Show the whole map" onClick={() => size && setView(whole(size))}>⤢</button>
+        </div>
       </div>
+      <p className="muted small">
+        Your traveler waits {BIOME_NAMES[here]}. {exploredPct}% of this region explored. Pinch to zoom, drag to move{readOnly ? '.' : ', click a place to head there.'}
+      </p>
     </div>
   )
-}
-
-const COLORS: Record<Biome, [string, string]> = {
-  [Biome.Water]: ['#2f5a78', '#33607f'],
-  [Biome.Grass]: ['#6f9a4f', '#77a256'],
-  [Biome.Forest]: ['#3f6b3c', '#447240'],
-  [Biome.Hills]: ['#8a7d6b', '#918471'],
-}
-
-type Rect = [number, number, number, number]
-const TREE: Rect[] = [[3, 1, 2, 1], [2, 2, 4, 1], [1, 3, 6, 2]]
-const TRUNK: Rect = [3, 5, 2, 2]
-const PEAK: Rect[] = [[3, 2, 2, 1], [2, 3, 4, 1], [1, 4, 6, 2]]
-
-function MapCanvas({ region, save, highlight }: { region: Region; save: WandererSave; highlight?: string }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-
-  useEffect(() => {
-    const ctx = ref.current?.getContext('2d')
-    if (!ctx) return
-    const rects = (x: number, y: number, color: string, list: Rect[]) => {
-      ctx.fillStyle = color
-      for (const [rx, ry, w, h] of list) ctx.fillRect(x * TILE + rx, y * TILE + ry, w, h)
-    }
-
-    for (let y = 0; y < SIZE; y++) {
-      for (let x = 0; x < SIZE; x++) {
-        const n = hash(region.seed + 7, x, y)
-        if (save.explored[tileIndex(x, y)] !== '1') {
-          ctx.fillStyle = n < 0.5 ? '#1a1930' : '#1d1c35'
-          ctx.fillRect(x * TILE, y * TILE, TILE, TILE)
-          continue
-        }
-        const biome = region.tiles[tileIndex(x, y)] as Biome
-        ctx.fillStyle = COLORS[biome][n < 0.5 ? 0 : 1]
-        ctx.fillRect(x * TILE, y * TILE, TILE, TILE)
-        if (biome === Biome.Forest && n < 0.8) {
-          rects(x, y, '#2b4d2c', TREE)
-          rects(x, y, '#5a3e2b', [TRUNK])
-        } else if (biome === Biome.Hills && n < 0.45) {
-          rects(x, y, '#a89a85', PEAK)
-          rects(x, y, '#e8e2d6', [PEAK[0]])
-        } else if (biome === Biome.Water && n < 0.2) {
-          rects(x, y, '#4a7b9b', [[2, 3, 3, 1]])
-        } else if (biome === Biome.Grass && n < 0.25) {
-          rects(x, y, '#8cb565', [[2, 4, 1, 2], [4, 3, 1, 3]])
-        }
-      }
-    }
-
-    for (const p of region.pois) drawPoi(ctx, p, save.explored[tileIndex(p.x, p.y)] === '1', p.id === highlight)
-
-    // Traveler: a soft ring so it's easy to spot, then a tiny figure.
-    const { x, y } = save.position
-    ctx.strokeStyle = 'rgb(243 236 224 / 0.6)'
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    ctx.arc(x * TILE + 4, y * TILE + 4, 7, 0, Math.PI * 2)
-    ctx.stroke()
-    rects(x, y, '#8a5a3c', [[1, 2, 2, 4]])
-    rects(x, y, '#f2b880', [[3, 2, 3, 5]])
-    rects(x, y, '#f3ece0', [[3, 0, 3, 2]])
-  }, [region, save, highlight])
-
-  return (
-    <canvas
-      ref={ref}
-      className="map-canvas"
-      width={SIZE * TILE}
-      height={SIZE * TILE}
-      role="img"
-      aria-label="Map of the region. Explored land is shown; the rest is hidden in fog."
-    />
-  )
-}
-
-function drawPoi(ctx: CanvasRenderingContext2D, p: PointOfInterest, explored: boolean, highlighted: boolean) {
-  const cx = p.x * TILE + 4, cy = p.y * TILE + 4
-  if (highlighted) {
-    ctx.strokeStyle = '#f2b880'
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.arc(cx, cy, 9, 0, Math.PI * 2)
-    ctx.stroke()
-  }
-  if (explored) {
-    // A small marker: dark outline, warm fill.
-    ctx.fillStyle = '#2a1d12'
-    ctx.fillRect(cx - 4, cy - 4, 8, 8)
-    ctx.fillStyle = '#f2b880'
-    ctx.fillRect(cx - 3, cy - 3, 6, 6)
-    ctx.fillStyle = '#fff3dc'
-    ctx.fillRect(cx - 1, cy - 1, 2, 2)
-  } else {
-    // A rumour of a place through the fog: a small '?' on a dim disc.
-    ctx.fillStyle = '#2c2a4a'
-    ctx.beginPath()
-    ctx.arc(cx, cy, 5, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#b3acdc'
-    ctx.fillRect(cx - 2, cy - 3, 4, 1)
-    ctx.fillRect(cx + 1, cy - 2, 1, 2)
-    ctx.fillRect(cx - 1, cy, 2, 1)
-    ctx.fillRect(cx - 1, cy + 2, 2, 1)
-  }
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { clock, duration, useCategoryName, useNow } from '../components'
 import { type ActiveSession, type CompletedSession, creditedMs, isPaused, isStale } from '../session/engine'
 import { useStore } from '../store'
-import { creditWorld, worlds } from '../worlds'
+import { type WorldDefinition, creditWorld, worlds } from '../worlds'
 
 interface Props {
   active: ActiveSession
@@ -14,8 +14,11 @@ export function ActiveSessionView({ active, onFinished }: Props) {
   const categoryName = useCategoryName()
   const now = useNow()
   const [immersive, setImmersive] = useState(false)
+  const [mapOpen, setMapOpen] = useState(false)
+  const idle = useIdle(3500)
 
-  const Scene = worlds.find((w) => w.id === active.worldId)?.Scene
+  const World = worlds.find((w) => w.id === active.worldId)
+  const Scene = World?.Scene
   const paused = isPaused(active)
   const elapsed = creditedMs(active, now)
   const planned = active.plannedMs
@@ -67,18 +70,20 @@ export function ActiveSessionView({ active, onFinished }: Props) {
         {planned !== undefined && !immersive && (
           <progress value={Math.min(elapsed, planned)} max={planned} aria-label="Planned time" />
         )}
-        <div className="actions">
-          {immersive ? (
-            <button className="ghost" onClick={() => setImmersive(false)}>Show controls</button>
-          ) : (
-            <>
-              {paused ? <button className="primary" onClick={resume}>Resume</button> : <button onClick={pause}>Pause</button>}
-              <button onClick={end}>End session</button>
-              <button className="ghost" onClick={() => setImmersive(true)}>Hide controls</button>
-            </>
-          )}
-        </div>
       </div>
+      <div className={`session-bar${idle && !paused ? ' is-idle' : ''}`}>
+        {immersive ? (
+          <button className="ghost" onClick={() => setImmersive(false)}>Show details</button>
+        ) : (
+          <>
+            {paused ? <button className="primary" onClick={resume}>Resume</button> : <button onClick={pause}>Pause</button>}
+            <button onClick={end}>End session</button>
+            {World?.Panel && <button onClick={() => setMapOpen(true)}>Map</button>}
+            <button className="ghost" onClick={() => setImmersive(true)}>Hide details</button>
+          </>
+        )}
+      </div>
+      {mapOpen && World?.Panel && <MapOverlay Panel={World.Panel} elapsedMs={elapsed} onClose={() => setMapOpen(false)} />}
       {isStale(active, now) && <Recovery active={active} now={now} onFinish={end} />}
     </div>
   )
@@ -118,6 +123,43 @@ function Recovery({ active, now, onFinish }: { active: ActiveSession; now: numbe
       <div className="actions">
         <button onClick={() => apply(onFinish)}>Finish session</button>
         <button className="primary" onClick={() => apply(resume)}>Keep going</button>
+      </div>
+    </dialog>
+  )
+}
+
+/** True once there has been no pointer, touch or key activity for `ms`. */
+function useIdle(ms: number) {
+  const [idle, setIdle] = useState(false)
+  useEffect(() => {
+    let timer: number
+    const wake = () => {
+      setIdle(false)
+      clearTimeout(timer)
+      timer = window.setTimeout(() => setIdle(true), ms)
+    }
+    wake()
+    const events = ['pointermove', 'pointerdown', 'keydown', 'touchstart'] as const
+    events.forEach((e) => window.addEventListener(e, wake, { passive: true }))
+    return () => {
+      clearTimeout(timer)
+      events.forEach((e) => window.removeEventListener(e, wake))
+    }
+  }, [ms])
+  return idle
+}
+
+/** The world's map over the session, read-only and live. Esc or a click outside closes it. */
+function MapOverlay({ Panel, elapsedMs, onClose }: { Panel: NonNullable<WorldDefinition['Panel']>; elapsedMs: number; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (!ref.current?.open) ref.current?.showModal()
+  }, [])
+  return (
+    <dialog ref={ref} className="dialog map-overlay" aria-label="Map" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
+      <Panel readOnly liveMs={elapsedMs} />
+      <div className="actions">
+        <button autoFocus onClick={onClose}>Close map</button>
       </div>
     </dialog>
   )

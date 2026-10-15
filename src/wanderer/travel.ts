@@ -1,8 +1,24 @@
 import type { CompletedSession } from '../session/engine'
-import { Biome, type Point, distances, tileIndex } from './generate'
+import { Biome, type PointOfInterest, type Point, type Region, SIZE, distances, tileIndex } from './generate'
 import { MS_PER_TILE, type WandererSave, isSave, regionFor, reveal } from './save'
 
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
+
+/** The tiles the traveler walks from `from` to `to`, excluding `from`. Walks downhill on distance-to-destination; STEPS order makes ties deterministic. */
+export function routeFrom(region: Region, from: Point, to: PointOfInterest): Point[] {
+  const dist = distances(region, to)
+  const path: Point[] = []
+  let at = from
+  for (let d = dist[tileIndex(at.x, at.y)]; d > 0; d--) {
+    const next = STEPS.map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy })).find(
+      (p) => p.x >= 0 && p.y >= 0 && p.x < SIZE && p.y < SIZE && dist[tileIndex(p.x, p.y)] === d - 1,
+    )
+    if (!next) break
+    path.push(next)
+    at = next
+  }
+  return path
+}
 
 /**
  * Spends a finished session's time on steps toward the destination, one tile per MS_PER_TILE.
@@ -17,25 +33,13 @@ export function travel(save: WandererSave, session: Pick<CompletedSession, 'id' 
   // Without a destination the time is banked for the next one.
   if (!poi) return { save: { ...base, destination: undefined, carryMs: total }, events: [] }
 
-  // Walk downhill on distance-to-destination; STEPS order makes ties deterministic.
-  const dist = distances(region, poi)
-  let { x, y } = save.position
+  const path = routeFrom(region, save.position, poi)
+  const taken = Math.min(path.length, Math.floor(total / MS_PER_TILE))
   let explored = save.explored
-  let budget = Math.floor(total / MS_PER_TILE)
-  let taken = 0
-  while (budget > 0 && dist[tileIndex(x, y)] > 0) {
-    const d = dist[tileIndex(x, y)]
-    const next = STEPS.map(([dx, dy]) => ({ x: x + dx, y: y + dy })).find(
-      (p) => dist[tileIndex(p.x, p.y)] === d - 1 && p.x >= 0 && p.y >= 0 && p.x < region.size && p.y < region.size,
-    )
-    if (!next) break
-    ;({ x, y } = next)
-    explored = reveal(explored, next)
-    budget--
-    taken++
-  }
+  for (const p of path.slice(0, taken)) explored = reveal(explored, p)
+  const { x, y } = taken ? path[taken - 1] : save.position
 
-  const arrived = dist[tileIndex(x, y)] === 0
+  const arrived = taken === path.length
   const events = taken ? [`Your traveler walked ${taken} ${taken === 1 ? 'tile' : 'tiles'}.`] : []
   if (arrived) events.push(`You reached ${poi.name}.`)
   return {

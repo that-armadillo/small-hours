@@ -9,7 +9,7 @@ src/
   session/engine.ts   Session engine: pure, timestamp-based time accounting (+ engine.test.ts)
   store.ts            App state + persistence (Zustand `persist` → localStorage, schema version 1)
   worlds.tsx          World registry (name, art, optional Panel). Shared code only knows worlds through this list
-  wanderer/           Wanderer: generate.ts (seeded region, pure + tested), save.ts (progress), Panel.tsx (map), travel.ts (credit + live journey preview), Scene.tsx + pixiScene.ts (session scene)
+  wanderer/           Wanderer: generate.ts (seeded region, pure + tested), save.ts (progress), Panel.tsx (interactive map), mapRender.ts (canvas art), viewport.ts (pan/zoom maths), travel.ts (credit + live journey preview), Scene.tsx + pixiScene.ts (session scene)
   components.tsx      Shared UI bits and formatting helpers
   views/              Home (world hub), WorldHome, StartSession, ActiveSession (+ recovery), Summary, History, Settings
   App.tsx             Application shell and navigation
@@ -25,6 +25,7 @@ src/
 - **Worlds own their saves.** The store keeps an opaque `worldSaves[worldId]`; each world validates its own shape (`isSave`) and never gets overwritten when unreadable.
 - **Wanderer terrain is never stored.** `generateRegion(seed)` rebuilds a 64×64 region deterministically (value noise → water/grass/forest/hills; start in the largest landmass; 10 reachable, spaced places). Only seed, version, position and the explored mask are saved. Changing generation output requires a new `GEN_VERSION`.
 - **Travel pace:** 1 tile = 1 credited minute, 4-directional, uniform cost (no terrain penalties, per brief).
+- **The map is the destination picker.** Full-width viewport with pan/zoom (CSS transform over two 1024px canvases: terrain, and route + traveler). Places are real `<button>`s over the canvas, so keyboard, screen readers and touch work; hover/focus shows the ETA and previews the route (`routeFrom`, the same path `travel` walks). Terrain generation is unchanged, so no `GEN_VERSION` bump.
 - **Journey scene is PixiJS, lazy-loaded.** `Scene.tsx` computes a live `previewJourney` (same maths as `travel`, nothing saved) and tells `pixiScene.ts` the biome and mode (walk/stroll/rest); the save is only written once, at finish. Art is drawn in code; swap in illustrations in Phase 3. Don't name two files differing only by case (`scene.ts`/`Scene.tsx`): macOS tooling collides.
 
 ## Phases

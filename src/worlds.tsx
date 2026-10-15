@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { ActiveSession, CompletedSession } from './session/engine'
 import { useStore } from './store'
-import { WandererPanel } from './wanderer/Panel'
+import { type PanelProps, WandererPanel } from './wanderer/Panel'
 import { WandererScene } from './wanderer/Scene'
 import { creditSession, suggestedMs } from './wanderer/travel'
 
@@ -22,7 +22,7 @@ export interface WorldDefinition {
   /** Card/banner artwork. shortcut: inline SVG, swap for real illustrations in Phase 3. */
   art: ReactNode
   /** The world's own view on its page (map, progress…). Worlds without one show a placeholder. */
-  Panel?: ComponentType
+  Panel?: ComponentType<PanelProps>
   /** What fills the screen during a session. Worlds without one get a plain backdrop. */
   Scene?: ComponentType<SceneProps>
   /** Time needed to reach the world's current goal, offered as a session length. */

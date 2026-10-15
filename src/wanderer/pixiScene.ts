@@ -200,14 +200,16 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     }
     snap = false
     landmark.alpha += ((state.arrived ? 1 : 0) - landmark.alpha) * Math.min(1, dt)
-    // Moving figure bobs and swings its legs; a resting one settles lower.
+    // Moving figure bobs and swings its legs; a resting one sits down with its legs stretched out in front.
     const moving = !reduced.matches && state.mode !== 'rest'
     const swing = moving ? Math.sin(t * (state.mode === 'walk' ? 8 : 4)) : 0
     squat += ((state.mode === 'rest' ? 1 : 0) - squat) * ease
-    traveler.body.y = -6 + squat * 5 + (moving ? -Math.abs(swing) * 1.2 : 0)
-    traveler.legA.x = -2 + swing * 2
-    traveler.legB.x = 2 - swing * 2
-    traveler.legA.alpha = traveler.legB.alpha = 1 - squat
+    traveler.body.y = -6 + squat * 6 + (moving ? -Math.abs(swing) * 1.2 : 0)
+    for (const [leg, side] of [[traveler.legA, -1], [traveler.legB, 1]] as const) {
+      leg.x = side * 2 * (1 - squat) + (side === -1 ? swing : -swing) * 2
+      leg.y = -6 + squat * 3
+      leg.rotation = (-Math.PI / 2) * squat
+    }
   })
 
   const onVisibility = () => (document.hidden ? app.ticker.stop() : app.ticker.start())
