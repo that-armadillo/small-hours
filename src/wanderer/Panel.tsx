@@ -36,6 +36,7 @@ export function WandererPanel() {
 }
 
 function WandererMap({ save }: { save: WandererSave }) {
+  const saveWorld = useStore((s) => s.saveWorld)
   const region = regionFor(save)
   const [highlight, setHighlight] = useState<string>()
   const dist = useMemo(() => distances(region, save.position), [region, save.position])
@@ -51,7 +52,7 @@ function WandererMap({ save }: { save: WandererSave }) {
   return (
     <div className="wanderer">
       <div className="map-frame">
-        <MapCanvas region={region} save={save} highlight={highlight} />
+        <MapCanvas region={region} save={save} highlight={highlight ?? save.destination} />
         <p className="muted small">
           Your traveler waits {BIOME_NAMES[here]}. {exploredPct}% of this region explored.
         </p>
@@ -63,6 +64,15 @@ function WandererMap({ save }: { save: WandererSave }) {
             <li
               key={poi.id}
               tabIndex={0}
+              role="button"
+              aria-pressed={save.destination === poi.id}
+              onClick={() => saveWorld(WORLD_ID, { ...save, destination: save.destination === poi.id ? undefined : poi.id })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  e.currentTarget.click()
+                }
+              }}
               onMouseEnter={() => setHighlight(poi.id)}
               onMouseLeave={() => setHighlight(undefined)}
               onFocus={() => setHighlight(poi.id)}

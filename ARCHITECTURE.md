@@ -30,7 +30,7 @@ src/
 ## Phases
 
 - [x] Phase 1: Foundation (categories, flexible/open-ended timer, pause, recovery, history, stats, persistence)
-- [ ] Phase 2: First playable Wanderer (step 1 done: generation, map, fog, destinations; next: travel, then journey scene)
+- [ ] Phase 2: First playable Wanderer (steps 1–2 done: generation, map, fog, destinations, travel via `wanderer/travel.ts`; next: journey scene)
 - [ ] Phase 3: Atmosphere and identity
 - [ ] Phase 4: Exploration rewards
 - [ ] Phase 5: Quality and longevity

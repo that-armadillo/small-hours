@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { clock, duration, useCategoryName, useNow } from '../components'
 import { type ActiveSession, type CompletedSession, creditedMs, isPaused, isStale } from '../session/engine'
 import { useStore } from '../store'
+import { creditWorld } from '../worlds'
 
 interface Props {
   active: ActiveSession
-  onFinished: (s: CompletedSession) => void
+  onFinished: (s: CompletedSession, events: string[]) => void
 }
 
 export function ActiveSessionView({ active, onFinished }: Props) {
@@ -20,7 +21,7 @@ export function ActiveSessionView({ active, onFinished }: Props) {
   const reached = planned !== undefined && elapsed >= planned
   const end = () => {
     const done = finish()
-    if (done) onFinished(done)
+    if (done) onFinished(done, creditWorld(done))
   }
 
   // Heartbeat lets a reopened app tell a quick refresh apart from hours of unattended time.

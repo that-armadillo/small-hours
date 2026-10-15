@@ -1,5 +1,8 @@
 import type { ComponentType, ReactNode } from 'react'
+import type { CompletedSession } from './session/engine'
+import { useStore } from './store'
 import { WandererPanel } from './wanderer/Panel'
+import { creditSession } from './wanderer/travel'
 
 // World registry. Shared code refers to worlds only through this list, never by hardcoded id.
 export interface WorldDefinition {
@@ -12,6 +15,18 @@ export interface WorldDefinition {
   art: ReactNode
   /** The world's own view on its page (map, progress…). Worlds without one show a placeholder. */
   Panel?: ComponentType
+  /** Called once per finished session; returns the new save and lines for the summary. */
+  onCredit?: (save: unknown, session: CompletedSession) => { save: unknown; events: string[] }
+}
+
+/** Applies a finished session to its world's save. Returns summary lines. */
+export function creditWorld(session: CompletedSession): string[] {
+  const world = worlds.find((w) => w.id === session.worldId)
+  const { worldSaves, saveWorld } = useStore.getState()
+  if (!world?.onCredit || worldSaves[world.id] === undefined) return []
+  const { save, events } = world.onCredit(worldSaves[world.id], session)
+  saveWorld(world.id, save)
+  return events
 }
 
 const svg = (children: ReactNode) => (
@@ -28,6 +43,7 @@ export const worlds: WorldDefinition[] = [
     description: 'A small traveler journeys through an endless fantasy landscape, uncovering maps and landmarks.',
     playable: true,
     Panel: WandererPanel,
+    onCredit: creditSession,
     art: svg(
       <>
         <defs>

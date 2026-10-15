@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import type { CompletedSession } from '../session/engine'
+import { distances, tileIndex } from './generate'
+import { MS_PER_TILE, newSave, regionFor } from './save'
+import { travel } from './travel'
+
+const session = (id: string, steps: number, extraMs = 0): CompletedSession => ({
+  id, worldId: 'wanderer', startedAt: 0, endedAt: 0, creditedMs: steps * MS_PER_TILE + extraMs,
+})
+
+const setup = () => {
+  const save = newSave(1234)
+  const region = regionFor(save)
+  const dist = distances(region, save.position)
+  const poi = region.pois.filter((p) => dist[tileIndex(p.x, p.y)] > 3)[0]
+  return { save: { ...save, destination: poi.id }, poi, away: dist[tileIndex(poi.x, poi.y)] }
+}
+
+describe('travel', () => {
+  it('moves one tile per minute toward the destination', () => {
+    const { save, poi, away } = setup()
+    const out = travel(save, session('a', 3)).save
+    expect(distances(regionFor(save), poi)[tileIndex(out.position.x, out.position.y)]).toBe(away - 3)
+    expect(out.destination).toBe(poi.id)
+  })
+
+  it('carries the remainder into the next session', () => {
+    const { save } = setup()
+    expect(travel(save, session('a', 1, 40_000)).save.carryMs).toBe(40_000)
+    const next = travel({ ...save, carryMs: 40_000 }, session('b', 0, 20_000)).save
+    expect(next.carryMs).toBe(0)
+    expect(next.position).not.toEqual(save.position)
+  })
+
+  it('arrives, clears the destination and keeps unspent time', () => {
+    const { save, poi, away } = setup()
+    const { save: out, events } = travel(save, session('a', away + 2))
+    expect(out.position).toEqual({ x: poi.x, y: poi.y })
+    expect(out.destination).toBeUndefined()
+    expect(out.carryMs).toBe(2 * MS_PER_TILE)
+    expect(events.at(-1)).toContain(poi.name)
+  })
+
+  it('banks the time when there is no destination', () => {
+    const { save } = setup()
+    const out = travel({ ...save, destination: undefined }, session('a', 5)).save
+    expect(out.position).toEqual(save.position)
+    expect(out.carryMs).toBe(5 * MS_PER_TILE)
+  })
+
+  it('never credits the same session twice', () => {
+    const { save } = setup()
+    const once = travel(save, session('a', 2)).save
+    expect(travel(once, session('a', 2)).save).toBe(once)
+  })
+
+  it('reveals fog along the path', () => {
+    const { save } = setup()
+    const out = travel(save, session('a', 6)).save
+    expect(out.explored.split('1').length).toBeGreaterThan(save.explored.split('1').length)
+  })
+})

@@ -7,6 +7,12 @@ export interface WandererSave {
   position: Point
   /** One char per tile, '1' = explored. shortcut: ~4KB string; pack into a bitset if regions multiply. */
   explored: string
+  /** POI id the traveler is heading for. */
+  destination?: string
+  /** Credited time not yet spent on a step (remainder, or banked while idle). */
+  carryMs?: number
+  /** Last session applied, so a session is never credited twice. */
+  lastSessionId?: string
 }
 
 export const REVEAL_RADIUS = 4
@@ -35,7 +41,7 @@ export function reveal(explored: string, at: Point, radius = REVEAL_RADIUS): str
 export function newSave(seed = crypto.getRandomValues(new Uint32Array(1))[0]): WandererSave {
   const start = generateRegion(seed).start
   // A wider first clearing so a new world doesn't open on an empty map.
-  return { seed, version: GEN_VERSION, position: start, explored: reveal('0'.repeat(SIZE * SIZE), start, START_RADIUS) }
+  return { seed, version: GEN_VERSION, position: start, explored: reveal('0'.repeat(SIZE * SIZE), start, START_RADIUS), carryMs: 0 }
 }
 
 /** Saves come from localStorage, so check the shape before trusting it. */

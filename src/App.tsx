@@ -22,7 +22,7 @@ export function App() {
   const active = useStore((s) => s.active)
   const [view, setView] = useState<View>('home')
   const [worldId, setWorldId] = useState<string>()
-  const [summary, setSummary] = useState<CompletedSession>()
+  const [summary, setSummary] = useState<{ session: CompletedSession; events: string[] }>()
   const world = worlds.find((w) => w.id === worldId)
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -32,15 +32,15 @@ export function App() {
     return (
       <ActiveSessionView
         active={active}
-        onFinished={(s) => {
-          setSummary(s)
+        onFinished={(s, events) => {
+          setSummary({ session: s, events })
           setWorldId(s.worldId)
           setView('world')
         }}
       />
     )
   }
-  if (summary) return <Summary session={summary} onClose={() => setSummary(undefined)} />
+  if (summary) return <Summary session={summary.session} events={summary.events} onClose={() => setSummary(undefined)} />
 
   // World pages belong under Home in the nav.
   const section = view === 'world' || view === 'start' ? 'home' : view
