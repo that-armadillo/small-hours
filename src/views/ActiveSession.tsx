@@ -16,6 +16,8 @@ export function ActiveSessionView({ active, onFinished }: Props) {
   const [immersive, setImmersive] = useState(false)
   const [mapOpen, setMapOpen] = useState(false)
   const idle = useIdle(3500)
+  const sound = useStore((s) => s.sound)
+  const setSound = useStore((s) => s.setSound)
 
   const World = worlds.find((w) => w.id === active.worldId)
   const Scene = World?.Scene
@@ -79,6 +81,11 @@ export function ActiveSessionView({ active, onFinished }: Props) {
           <>
             {paused ? <button className="primary" onClick={resume}>Resume</button> : <button onClick={pause}>Pause</button>}
             <button onClick={end}>End session</button>
+            {Scene && (
+              <button className="sound-toggle" aria-label="Sound" aria-pressed={sound} onClick={() => setSound(!sound)}>
+                <span aria-hidden="true">{sound ? '♪ On' : '♪ Off'}</span>
+              </button>
+            )}
             {World?.Panel && <button onClick={() => setMapOpen(true)}>Map</button>}
             <button className="ghost" onClick={() => setImmersive(true)}>Hide details</button>
           </>
