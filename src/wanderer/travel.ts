@@ -1,5 +1,6 @@
 import type { CompletedSession } from '../session/engine'
 import { Biome, type PointOfInterest, type PoiType, type Point, type Region, SIZE, distances, tileIndex } from './generate'
+import { recordArrival } from './journal'
 import { MS_PER_TILE, type WandererSave, isSave, regionFor, reveal } from './save'
 
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
@@ -24,7 +25,7 @@ export function routeFrom(region: Region, from: Point, to: PointOfInterest): Poi
  * Spends a finished session's time on steps toward the destination, one tile per MS_PER_TILE.
  * Pure: the same save and session always give the same result.
  */
-export function travel(save: WandererSave, session: Pick<CompletedSession, 'id' | 'creditedMs'>): { save: WandererSave; events: string[] } {
+export function travel(save: WandererSave, session: Pick<CompletedSession, 'id' | 'creditedMs'> & { endedAt?: number }): { save: WandererSave; events: string[] } {
   if (save.lastSessionId === session.id) return { save, events: [] }
   const total = (save.carryMs ?? 0) + session.creditedMs
   const base = { ...save, lastSessionId: session.id }
@@ -50,6 +51,7 @@ export function travel(save: WandererSave, session: Pick<CompletedSession, 'id' 
       destination: arrived ? undefined : poi.id,
       // Unspent steps (after arriving) go back into the pot.
       carryMs: total - taken * MS_PER_TILE,
+      journal: arrived ? recordArrival(save.journal, poi, session) : save.journal,
     },
     events,
   }

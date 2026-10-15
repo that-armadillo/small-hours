@@ -43,6 +43,13 @@ export function WorldHome({ world, onStart, onBack }: Props) {
         )}
       </section>
 
+      {world.Journal && (
+        <section>
+          <h2>Journal</h2>
+          <world.Journal />
+        </section>
+      )}
+
       <section>
         <h2>Recent</h2>
         <SessionList sessions={sessions.slice(-5).reverse()} />

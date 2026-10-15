@@ -1,0 +1,39 @@
+import type { Biome, PointOfInterest, PoiType } from './generate'
+
+/** One line per place, written the first time the traveler reaches it. */
+export interface JournalEntry {
+  poiId: string
+  name: string
+  type: PoiType
+  biome: Biome
+  /** When the arrival session ended (ms since epoch). */
+  at: number
+  /** Credited time of the session that got the traveler there. */
+  creditedMs: number
+  sessionId: string
+}
+
+/** Entries come from localStorage, so check the shape before trusting them. */
+export function isEntry(v: unknown): v is JournalEntry {
+  const e = v as JournalEntry
+  return (
+    !!e && typeof e.poiId === 'string' && typeof e.name === 'string' && typeof e.type === 'string' &&
+    typeof e.biome === 'number' && typeof e.at === 'number' && typeof e.creditedMs === 'number' && typeof e.sessionId === 'string'
+  )
+}
+
+/** Adds an arrival unless the place or the session is already recorded, so re-finishing never duplicates. */
+export function recordArrival(
+  journal: JournalEntry[] = [],
+  poi: PointOfInterest,
+  session: { id: string; creditedMs: number; endedAt?: number },
+): JournalEntry[] {
+  if (journal.some((e) => e.poiId === poi.id || e.sessionId === session.id)) return journal
+  const entry: JournalEntry = {
+    poiId: poi.id, name: poi.name, type: poi.type, biome: poi.biome,
+    at: session.endedAt ?? 0, creditedMs: session.creditedMs, sessionId: session.id,
+  }
+  return [...journal, entry]
+}
+
+export const newestFirst = (journal: JournalEntry[] = []) => [...journal].sort((a, b) => b.at - a.at)

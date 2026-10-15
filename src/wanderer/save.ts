@@ -1,3 +1,4 @@
+import { type JournalEntry, isEntry } from './journal'
 import { GEN_VERSION, type Point, type Region, SIZE, generateRegion, tileIndex } from './generate'
 
 /** Player progress only. Terrain is regenerated from seed + version, never stored. */
@@ -13,6 +14,8 @@ export interface WandererSave {
   carryMs?: number
   /** Last session applied, so a session is never credited twice. */
   lastSessionId?: string
+  /** Places reached, in order. Absent on saves from before the journal; they stay valid. */
+  journal?: JournalEntry[]
 }
 
 export const REVEAL_RADIUS = 4
@@ -49,6 +52,7 @@ export function isSave(v: unknown): v is WandererSave {
   const s = v as WandererSave
   return (
     !!s && typeof s.seed === 'number' && typeof s.version === 'number' && typeof s.explored === 'string' &&
-    s.explored.length === SIZE * SIZE && typeof s.position?.x === 'number' && typeof s.position?.y === 'number'
+    s.explored.length === SIZE * SIZE && typeof s.position?.x === 'number' && typeof s.position?.y === 'number' &&
+    (s.journal === undefined || (Array.isArray(s.journal) && s.journal.every(isEntry)))
   )
 }

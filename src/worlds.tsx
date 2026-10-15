@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { ActiveSession, CompletedSession } from './session/engine'
 import { useStore } from './store'
+import { WandererJournal } from './wanderer/JournalView'
 import { type PanelProps, WandererPanel } from './wanderer/Panel'
 import { WandererScene } from './wanderer/Scene'
 import { creditSession, suggestedMs } from './wanderer/travel'
@@ -25,6 +26,8 @@ export interface WorldDefinition {
   art: ReactNode
   /** The world's own view on its page (map, progress…). Worlds without one show a placeholder. */
   Panel?: ComponentType<PanelProps>
+  /** A list of the world's discoveries, shown on its page when present. */
+  Journal?: ComponentType
   /** What fills the screen during a session. Worlds without one get a plain backdrop. */
   Scene?: ComponentType<SceneProps>
   /** Time needed to reach the world's current goal, offered as a session length. */
@@ -57,6 +60,7 @@ export const worlds: WorldDefinition[] = [
     description: 'A small traveler journeys through an endless fantasy landscape, uncovering maps and landmarks.',
     playable: true,
     Panel: WandererPanel,
+    Journal: WandererJournal,
     Scene: WandererScene,
     onCredit: creditSession,
     suggestedMs,
