@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { STORE_VERSION, migrate } from './migrate'
 import * as engine from './session/engine'
 import type { ActiveSession, CompletedSession, StartOptions } from './session/engine'
 
@@ -82,7 +83,8 @@ export const useStore = create<Data & Actions>()(
     },
     {
       name: STORAGE_KEY,
-      version: 1,
+      version: STORE_VERSION,
+      migrate: (persisted, version) => migrate(persisted, version) as Required<Data>,
       partialize: ({ categories, sessions, active, worldSaves }) => ({ categories, sessions, active, worldSaves }),
     },
   ),

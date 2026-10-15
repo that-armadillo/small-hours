@@ -7,7 +7,7 @@ Product spec: `small-hours-project-brief.md` (kept outside the repo). This file 
 ```
 src/
   session/engine.ts   Session engine: pure, timestamp-based time accounting (+ engine.test.ts)
-  store.ts            App state + persistence (Zustand `persist` → localStorage, schema version 1)
+  store.ts            App state + persistence (Zustand `persist` → localStorage, schema version 2, `migrate.ts`)
   worlds.tsx          World registry (name, art, optional Panel). Shared code only knows worlds through this list
   wanderer/           Wanderer: generate.ts (seeded region, pure + tested), save.ts (progress), Panel.tsx (interactive map), mapRender.ts (canvas art), viewport.ts (pan/zoom maths), travel.ts (credit + live journey preview), Scene.tsx + pixiScene.ts (session scene)
   components.tsx      Shared UI bits and formatting helpers
