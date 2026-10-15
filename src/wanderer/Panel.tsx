@@ -79,7 +79,7 @@ function WandererMap({ save }: { save: WandererSave }) {
               onBlur={() => setHighlight(undefined)}
             >
               <span>{isExplored(poi) ? poi.name : <span className="muted">{RUMOURS[poi.biome]}…</span>}</span>
-              <span className="muted small">~{duration(steps * MS_PER_TILE)}</span>
+              <span className="muted small">~{duration(Math.max(0, steps * MS_PER_TILE - (save.carryMs ?? 0)))}</span>
             </li>
           ))}
         </ul>

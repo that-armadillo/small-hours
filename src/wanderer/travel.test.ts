@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CompletedSession } from '../session/engine'
 import { distances, tileIndex } from './generate'
 import { MS_PER_TILE, newSave, regionFor } from './save'
-import { previewJourney, travel } from './travel'
+import { previewJourney, timeToDestination, travel } from './travel'
 
 const session = (id: string, steps: number, extraMs = 0): CompletedSession => ({
   id, worldId: 'wanderer', startedAt: 0, endedAt: 0, creditedMs: steps * MS_PER_TILE + extraMs,
@@ -83,5 +83,17 @@ describe('previewJourney', () => {
     const j = previewJourney({ ...save, destination: undefined }, 5 * MS_PER_TILE)
     expect(j.destination).toBeUndefined()
     expect(j.arrived).toBe(false)
+  })
+})
+
+describe('timeToDestination', () => {
+  it('is the remaining travel time, less banked time', () => {
+    const { save, away } = setup()
+    expect(timeToDestination(save)).toBe(away * MS_PER_TILE)
+    expect(timeToDestination({ ...save, carryMs: 30_000 })).toBe(away * MS_PER_TILE - 30_000)
+  })
+
+  it('is undefined with no destination', () => {
+    expect(timeToDestination({ ...setup().save, destination: undefined })).toBeUndefined()
   })
 })

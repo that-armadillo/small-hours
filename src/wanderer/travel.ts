@@ -84,3 +84,14 @@ export function previewJourney(save: WandererSave, creditedMs: number): Journey 
     totalSteps,
   }
 }
+
+/** Credited time still needed to reach the chosen destination, or undefined when none is set. */
+export function timeToDestination(save: WandererSave): number | undefined {
+  const region = regionFor(save)
+  const poi = region.pois.find((p) => p.id === save.destination)
+  if (!poi) return undefined
+  const steps = distances(region, poi)[tileIndex(save.position.x, save.position.y)]
+  return steps > 0 ? Math.max(0, steps * MS_PER_TILE - (save.carryMs ?? 0)) : undefined
+}
+
+export const suggestedMs = (save: unknown) => (isSave(save) ? timeToDestination(save) : undefined)

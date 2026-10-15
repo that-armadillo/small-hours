@@ -3,7 +3,7 @@ import type { ActiveSession, CompletedSession } from './session/engine'
 import { useStore } from './store'
 import { WandererPanel } from './wanderer/Panel'
 import { WandererScene } from './wanderer/Scene'
-import { creditSession } from './wanderer/travel'
+import { creditSession, suggestedMs } from './wanderer/travel'
 
 export interface SceneProps {
   session: ActiveSession
@@ -25,6 +25,8 @@ export interface WorldDefinition {
   Panel?: ComponentType
   /** What fills the screen during a session. Worlds without one get a plain backdrop. */
   Scene?: ComponentType<SceneProps>
+  /** Time needed to reach the world's current goal, offered as a session length. */
+  suggestedMs?: (save: unknown) => number | undefined
   /** Called once per finished session; returns the new save and lines for the summary. */
   onCredit?: (save: unknown, session: CompletedSession) => { save: unknown; events: string[] }
 }
@@ -55,6 +57,7 @@ export const worlds: WorldDefinition[] = [
     Panel: WandererPanel,
     Scene: WandererScene,
     onCredit: creditSession,
+    suggestedMs,
     art: svg(
       <>
         <defs>

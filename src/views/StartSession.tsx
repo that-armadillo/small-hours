@@ -10,10 +10,13 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
   const startSession = useStore((s) => s.startSession)
   const [categoryId, setCategoryId] = useState<string>()
   const [description, setDescription] = useState('')
-  const [duration, setDuration] = useState<number | 'open' | 'custom'>('open')
+  const save = useStore((s) => s.worldSaves[world.id])
+  const goalMs = world.suggestedMs?.(save)
+  const [duration, setDuration] = useState<number | 'open' | 'custom' | 'goal'>(goalMs ? 'goal' : 'open')
   const [customMin, setCustomMin] = useState(30)
 
-  const minutes = duration === 'open' ? undefined : duration === 'custom' ? customMin : duration
+  const minutes =
+    duration === 'open' ? undefined : duration === 'custom' ? customMin : duration === 'goal' ? Math.ceil((goalMs ?? 0) / 60_000) : duration
 
   return (
     <div className="start">
@@ -40,10 +43,10 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
       <fieldset>
         <legend>Duration</legend>
         <div className="chips">
-          {(['open', ...PRESETS, 'custom'] as const).map((d) => (
+          {([...(goalMs ? ['goal' as const] : []), 'open', ...PRESETS, 'custom'] as const).map((d) => (
             <label key={d} className="chip">
               <input type="radio" name="duration" checked={duration === d} onChange={() => setDuration(d)} />
-              {d === 'open' ? 'Open-ended' : d === 'custom' ? 'Custom' : `${d} min`}
+              {d === 'open' ? 'Open-ended' : d === 'custom' ? 'Custom' : d === 'goal' ? `Until I arrive (~${Math.ceil((goalMs ?? 0) / 60_000)} min)` : `${d} min`}
             </label>
           ))}
         </div>
