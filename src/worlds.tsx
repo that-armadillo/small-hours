@@ -5,7 +5,7 @@ import { WandererCustomize } from './wanderer/CustomizeView'
 import { WandererJournal } from './wanderer/JournalView'
 import { type PanelProps, WandererPanel } from './wanderer/Panel'
 import { WandererScene } from './wanderer/Scene'
-import { creditSession, suggestedMs } from './wanderer/travel'
+import { canStart, creditSession, destinationName, suggestedMs } from './wanderer/travel'
 
 export interface SceneProps {
   session: ActiveSession
@@ -35,9 +35,18 @@ export interface WorldDefinition {
   Scene?: ComponentType<SceneProps>
   /** Time needed to reach the world's current goal, offered as a session length. */
   suggestedMs?: (save: unknown) => number | undefined
+  /** Whether a session may begin; worlds without it always allow one. */
+  canStart?: (save: unknown) => boolean
+  /** Shown when canStart is false: what to do first. */
+  startBlockedHint?: string
+  /** Where the current session is headed, for display. */
+  destinationName?: (save: unknown) => string | undefined
   /** Called once per finished session; returns the new save and lines for the summary. */
   onCredit?: (save: unknown, session: CompletedSession) => { save: unknown; events: string[] }
 }
+
+/** The one gate every session start goes through. */
+export const startAllowed = (world: WorldDefinition, save: unknown) => world.canStart?.(save) ?? true
 
 /** Applies a finished session to its world's save. Returns summary lines. */
 export function creditWorld(session: CompletedSession): string[] {
@@ -68,6 +77,9 @@ export const worlds: WorldDefinition[] = [
     Scene: WandererScene,
     onCredit: creditSession,
     suggestedMs,
+    canStart,
+    destinationName,
+    startBlockedHint: 'Choose a destination on the map first.',
     art: svg(
       <>
         <defs>

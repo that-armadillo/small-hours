@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AddCategory } from '../components'
 import { useStore } from '../store'
-import type { WorldDefinition } from '../worlds'
+import { type WorldDefinition, startAllowed } from '../worlds'
 
 const PRESETS = [10, 15, 25, 45, 60]
 
@@ -12,15 +12,30 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
   const [description, setDescription] = useState('')
   const save = useStore((s) => s.worldSaves[world.id])
   const goalMs = world.suggestedMs?.(save)
-  const [duration, setDuration] = useState<number | 'open' | 'custom' | 'goal'>(goalMs ? 'goal' : 'open')
+  const allowed = startAllowed(world, save)
+  const destination = world.destinationName?.(save)
+  const [duration, setDuration] = useState<number | 'open' | 'custom' | 'goal'>(goalMs !== undefined ? 'goal' : 'open')
   const [customMin, setCustomMin] = useState(30)
 
   const minutes =
-    duration === 'open' ? undefined : duration === 'custom' ? customMin : duration === 'goal' ? Math.ceil((goalMs ?? 0) / 60_000) : duration
+    duration === 'open' ? undefined : duration === 'custom' ? customMin : duration === 'goal' ? Math.max(1, Math.ceil((goalMs ?? 0) / 60_000)) : duration
+
+  if (!allowed) {
+    return (
+      <div className="start">
+        <h2>Start a session</h2>
+        <p>{world.startBlockedHint ?? 'Not ready to start yet.'}</p>
+        <div className="actions">
+          <button className="primary" onClick={onCancel}>Back to {world.name}</button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="start">
       <h2>Start a session</h2>
+      {destination && <p>Heading to <strong>{destination}</strong></p>}
 
       <fieldset>
         <legend>Activity</legend>
@@ -43,10 +58,10 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
       <fieldset>
         <legend>Duration</legend>
         <div className="chips">
-          {([...(goalMs ? ['goal' as const] : []), 'open', ...PRESETS, 'custom'] as const).map((d) => (
+          {([...(goalMs !== undefined ? ['goal' as const] : []), 'open', ...PRESETS, 'custom'] as const).map((d) => (
             <label key={d} className="chip">
               <input type="radio" name="duration" checked={duration === d} onChange={() => setDuration(d)} />
-              {d === 'open' ? 'Open-ended' : d === 'custom' ? 'Custom' : d === 'goal' ? `Until I arrive (~${Math.ceil((goalMs ?? 0) / 60_000)} min)` : `${d} min`}
+              {d === 'open' ? 'Open-ended' : d === 'custom' ? 'Custom' : d === 'goal' ? `Until I arrive (~${Math.max(1, Math.ceil((goalMs ?? 0) / 60_000))} min)` : `${d} min`}
             </label>
           ))}
         </div>
@@ -71,8 +86,9 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
         <button className="ghost" onClick={onCancel}>Cancel</button>
         <button
           className="primary"
+          disabled={!allowed}
           onClick={() =>
-            startSession({
+            allowed && startSession({
               categoryId,
               description: description.trim() || undefined,
               plannedMs: minutes && minutes * 60_000,

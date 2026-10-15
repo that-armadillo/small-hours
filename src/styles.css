@@ -242,3 +242,5 @@ button.hold { position: relative; overflow: hidden; border-color: #a5525a; backg
 .chip.palette:disabled { opacity: 0.55; cursor: not-allowed; border-style: dashed; }
 .chip.palette[aria-pressed="false"] { background: var(--surface); }
 .chip.palette[aria-pressed="true"] { font-weight: 600; box-shadow: 0 0 0 2px var(--bg, #000), 0 0 0 4px var(--accent); }
+
+.map-status { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 0.75rem; }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CompletedSession } from '../session/engine'
 import { distances, tileIndex } from './generate'
 import { MS_PER_TILE, newSave, regionFor } from './save'
-import { previewJourney, routeFrom, timeToDestination, travel } from './travel'
+import { canStart, destinationName, previewJourney, routeFrom, timeToDestination, travel } from './travel'
 
 const session = (id: string, steps: number, extraMs = 0): CompletedSession => ({
   id, worldId: 'wanderer', startedAt: 0, endedAt: 0, creditedMs: steps * MS_PER_TILE + extraMs,
@@ -108,5 +108,24 @@ describe('routeFrom', () => {
     for (let i = 1; i < all.length; i++) {
       expect(Math.abs(all[i].x - all[i - 1].x) + Math.abs(all[i].y - all[i - 1].y)).toBe(1)
     }
+  })
+})
+
+describe('canStart', () => {
+  it('needs a destination, and not an unreadable save', () => {
+    const { save, poi } = setup()
+    expect(canStart(undefined)).toBe(false)
+    expect(canStart(newSave(1234))).toBe(false)
+    expect(canStart(save)).toBe(true)
+    expect(destinationName(newSave(1234))).toBeUndefined()
+    expect(destinationName(save)).toBe('somewhere unexplored')
+    expect(destinationName({ ...save, explored: '1'.repeat(save.explored.length) })).toBe(poi.name)
+  })
+
+  it('is blocked again after arriving', () => {
+    const { save, away } = setup()
+    const out = travel(save, session('a', away)).save
+    expect(out.destination).toBeUndefined()
+    expect(canStart(out)).toBe(false)
   })
 })

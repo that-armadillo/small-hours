@@ -5,7 +5,7 @@ import { paletteFor } from './cosmetics'
 import { Biome, SIZE, distances, tileIndex } from './generate'
 import { TILE, WORLD, drawOverlay, drawTerrain } from './mapRender'
 import { MS_PER_TILE, type WandererSave, isSave, newSave, regionFor } from './save'
-import { routeFrom, travel } from './travel'
+import { canStart, destinationName, routeFrom, travel } from './travel'
 import { type View, centerOn, clampView, minZoom, zoomAt } from './viewport'
 
 const WORLD_ID = 'wanderer'
@@ -29,9 +29,11 @@ export interface PanelProps {
   readOnly?: boolean
   /** Credited time of the running session; the map then shows where the traveler is right now. */
   liveMs?: number
+  /** Lets the map offer to begin once a destination is chosen. */
+  onStart?: () => void
 }
 
-export function WandererPanel({ readOnly, liveMs }: PanelProps) {
+export function WandererPanel({ readOnly, liveMs, onStart }: PanelProps) {
   const raw = useStore((s) => s.worldSaves[WORLD_ID])
   const saveWorld = useStore((s) => s.saveWorld)
   const valid = isSave(raw)
@@ -42,7 +44,7 @@ export function WandererPanel({ readOnly, liveMs }: PanelProps) {
   }, [raw, saveWorld, readOnly])
 
   if (!valid) return raw === undefined ? null : <p className="muted">This world's save couldn't be read.</p>
-  return <WandererMap stored={raw} readOnly={readOnly} liveMs={liveMs} />
+  return <WandererMap stored={raw} readOnly={readOnly} liveMs={liveMs} onStart={onStart} />
 }
 
 const MAP_ID = 'wanderer-map'
@@ -50,7 +52,7 @@ const INITIAL_ZOOM = 2
 const PAN_STEP = 80
 const GLIDE_MS = 350
 
-function WandererMap({ stored, readOnly, liveMs }: { stored: WandererSave } & PanelProps) {
+function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSave } & PanelProps) {
   const saveWorld = useStore((s) => s.saveWorld)
   // Mid-session, show the same preview the journey scene uses; it only changes when a whole tile is walked.
   const steps = Math.floor(((stored.carryMs ?? 0) + (liveMs ?? 0)) / MS_PER_TILE)
@@ -295,6 +297,18 @@ function WandererMap({ stored, readOnly, liveMs }: { stored: WandererSave } & Pa
           <button aria-label="Show the whole map" onClick={() => size && glide(whole(size))}>⤢</button>
         </div>
       </div>
+      {!readOnly && (
+        <div className="map-status">
+          {canStart(save) ? (
+            <>
+              <span>Heading to <strong>{destinationName(save)}</strong></span>
+              {onStart && <button className="primary" onClick={onStart}>Start session</button>}
+            </>
+          ) : (
+            <span className="muted">Choose a place on the map to head for.</span>
+          )}
+        </div>
+      )}
       <p className="muted small">
         Your traveler waits {BIOME_NAMES[here]}. {exploredPct}% of this region explored. Pinch to zoom, drag to move{readOnly ? '.' : ', click a place to head there.'}
       </p>

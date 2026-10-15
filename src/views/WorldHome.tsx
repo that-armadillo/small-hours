@@ -1,6 +1,6 @@
 import { SessionList, duration, totalMs } from '../components'
 import { useStore } from '../store'
-import type { WorldDefinition } from '../worlds'
+import { type WorldDefinition, startAllowed } from '../worlds'
 
 interface Props {
   world: WorldDefinition
@@ -11,6 +11,8 @@ interface Props {
 export function WorldHome({ world, onStart, onBack }: Props) {
   const all = useStore((s) => s.sessions)
   const sessions = all.filter((s) => s.worldId === world.id)
+  const save = useStore((s) => s.worldSaves[world.id])
+  const blocked = !startAllowed(world, save)
 
   return (
     <>
@@ -20,7 +22,8 @@ export function WorldHome({ world, onStart, onBack }: Props) {
         <div className="world-banner-text">
           <h2>{world.name}</h2>
           <p>{world.tagline}</p>
-          <button className="primary big" onClick={onStart}>Start session</button>
+          <button className="primary big" disabled={blocked} onClick={onStart}>Start session</button>
+          {blocked && <p className="muted small">{world.startBlockedHint ?? 'Not ready to start yet.'}</p>}
         </div>
       </section>
 
@@ -35,7 +38,7 @@ export function WorldHome({ world, onStart, onBack }: Props) {
       <section>
         <h2>Map</h2>
         {world.Panel ? (
-          <world.Panel />
+          <world.Panel onStart={onStart} />
         ) : (
           <div className="map-placeholder">
             <p className="muted">The map is still being drawn. It will appear here as your journeys begin.</p>

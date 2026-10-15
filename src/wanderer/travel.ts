@@ -101,3 +101,13 @@ export function timeToDestination(save: WandererSave): number | undefined {
 }
 
 export const suggestedMs = (save: unknown) => (isSave(save) ? timeToDestination(save) : undefined)
+
+/** A Wanderer session needs somewhere to go: a chosen destination that hasn't been reached yet. */
+export const canStart = (save: unknown) => suggestedMs(save) !== undefined
+
+/** Name of the chosen destination; unexplored places stay a mystery, as on the map. */
+export function destinationName(save: unknown): string | undefined {
+  if (!isSave(save)) return undefined
+  const poi = regionFor(save).pois.find((p) => p.id === save.destination)
+  return poi && (save.explored[tileIndex(poi.x, poi.y)] === '1' ? poi.name : 'somewhere unexplored')
+}
