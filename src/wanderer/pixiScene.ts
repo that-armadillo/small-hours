@@ -1,8 +1,9 @@
 import { Application, Container, Graphics } from 'pixi.js'
 import { Biome, mulberry32 } from './generate'
+import { daylight, weatherAt } from './atmosphere'
 
 // Side-scrolling journey scene. Pure presentation: it is told what to show and never touches saves.
-// shortcut: all art is drawn in code from these specs; swap in real illustrations in Phase 3.
+// shortcut: all art is drawn in code from these specs; swap in pixel-art sprites later in Phase 3.
 
 export type Mode = 'walk' | 'stroll' | 'rest'
 export interface SceneState {
@@ -18,6 +19,7 @@ export interface Scene {
 const H = 300 // design height; everything scales from this
 const W = 1200 // width of one repeating strip
 const GROUND = 250
+const CAMP_AFTER_MS = 60_000 // a rest this long turns into a campsite
 const SPEED = { walk: 60, stroll: 18, rest: 0 } // design units per second
 
 type Kind = 'hills' | 'peaks' | 'trees' | 'flat'
@@ -127,6 +129,13 @@ function buildTraveler() {
   return { c, body, legA, legB }
 }
 
+function buildTent() {
+  const g = new Graphics()
+  g.poly([0, 0, 18, -26, 36, 0]).fill(0xc9784a)
+  g.poly([18, -15, 11, 0, 25, 0]).fill(0x3a2418)
+  return g
+}
+
 function buildLandmark() {
   const g = new Graphics()
   g.rect(0, -50, 16, 50).fill(0x2a2438)
@@ -162,12 +171,47 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   const sets = Object.entries(BIOMES).map(([biome, layers]) => ({ biome: Number(biome), ...buildSet(layers, 7 + Number(biome)) }))
   for (const s of sets) root.addChild(s.c)
 
+  // Sky furniture sits behind the landscape layers; the lighting overlay and weather sit in front.
+  const rnd = mulberry32(99)
+  const stars = new Graphics()
+  for (let i = 0; i < 60; i++) stars.rect(rnd() * W, rnd() * 150, 1.5, 1.5)
+  stars.fill(0xf3ece0)
+  const moon = new Graphics().circle(0, 0, 11).fill(0xf3ece0).circle(4, -3, 10).fill(0x1b1a2e)
+  moon.y = 48
+  root.addChildAt(stars, 1)
+  root.addChildAt(moon, 2)
+
+  const clouds = new Graphics()
+  for (let i = 0; i < 7; i++) {
+    const cx = (i * W) / 7 + rnd() * 60
+    const cy = 30 + rnd() * 70
+    const w = 90 + rnd() * 50
+    for (const dx of [0, W]) clouds.rect(cx + dx, cy, w, 12).rect(cx + dx + 14, cy - 8, 50, 10) // second copy keeps the drift seamless
+  }
+  clouds.fill(0xe8e4f0)
+  const mist = new Graphics().rect(-W, 150, W * 5, 130).fill(0xdfe3ee)
+  const aboveLayers = root.children.length
+  root.addChildAt(clouds, aboveLayers)
+  root.addChildAt(mist, aboveLayers)
+
   const landmark = buildLandmark()
   landmark.y = GROUND + 4
   landmark.alpha = 0
+  const tent = buildTent()
+  tent.y = GROUND + 4
+  tent.alpha = 0
   const traveler = buildTraveler()
   traveler.c.y = GROUND + 4
-  root.addChild(landmark, traveler.c)
+  root.addChild(landmark, tent, traveler.c)
+
+  const overlay = new Graphics().rect(-W, 0, W * 5, H).fill(0xffffff)
+  const glow = new Graphics()
+  for (const r of [46, 34, 22, 12]) glow.circle(0, 0, r).fill({ color: 0xffa040, alpha: 0.3 }) // stacked rings fake a soft falloff
+  glow.blendMode = 'add'
+  const flame = new Graphics().rect(-3, -7, 6, 7).fill(0xff8a30).rect(-1.5, -11, 3, 5).fill(0xffd070)
+  const rain = new Graphics()
+  const drops = Array.from({ length: 90 }, () => ({ x: rnd(), y: rnd(), v: 0.8 + rnd() * 0.6 }))
+  root.addChild(overlay, glow, flame, rain)
 
   let state: SceneState = { biome: Biome.Grass, mode: 'stroll', arrived: false }
   let snap = true
@@ -175,12 +219,22 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   let speed = 0
   let t = 0
   let squat = 0
+  let restSince = 0
+  let camp = 0
+  let cloud = 0
+  let rainAmt = 0
+  let mistAmt = 0
 
   const layout = () => {
     const s = app.screen.height / H
     root.scale.set(s)
     traveler.c.x = Math.max(60, (app.screen.width / s) * 0.4)
     landmark.x = traveler.c.x + 60
+    tent.x = traveler.c.x + 30
+    flame.x = glow.x = traveler.c.x + 16
+    flame.y = GROUND + 4
+    glow.y = GROUND - 6
+    moon.x = (app.screen.width / s) * 0.75
   }
   layout()
   app.renderer.on('resize', layout)
@@ -201,14 +255,53 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     snap = false
     landmark.alpha += ((state.arrived ? 1 : 0) - landmark.alpha) * Math.min(1, dt)
     // Moving figure bobs and swings its legs; a resting one sits down with its legs stretched out in front.
-    const moving = !reduced.matches && state.mode !== 'rest'
+    const resting = state.mode === 'rest'
+    if (resting && !restSince) restSince = performance.now()
+    if (!resting) restSince = 0
+    const camping = resting && performance.now() - restSince > CAMP_AFTER_MS
+    camp += ((camping ? 1 : 0) - camp) * Math.min(1, dt * (camping ? 0.8 : 4)) // pack up quickly, settle in slowly
+    tent.alpha = camp
+    const moving = !reduced.matches && !resting
     const swing = moving ? Math.sin(t * (state.mode === 'walk' ? 8 : 4)) : 0
-    squat += ((state.mode === 'rest' ? 1 : 0) - squat) * ease
+    squat += ((resting ? 1 : 0) - squat) * ease
     traveler.body.y = -6 + squat * 6 + (moving ? -Math.abs(swing) * 1.2 : 0)
     for (const [leg, side] of [[traveler.legA, -1], [traveler.legB, 1]] as const) {
       leg.x = side * 2 * (1 - squat) + (side === -1 ? swing : -swing) * 2
       leg.y = -6 + squat * 3
       leg.rotation = (-Math.PI / 2) * squat
+    }
+
+    // Atmosphere: slow wall-clock sky, eased so weather and light never pop.
+    const now = Date.now()
+    const light = daylight(now)
+    const dark = 1 - light
+    const weather = weatherAt(now)
+    const ease2 = Math.min(1, dt * 0.3)
+    cloud += ((weather === 'clear' ? 0.15 : weather === 'mist' ? 0.4 : 1) - cloud) * ease2
+    rainAmt += ((weather === 'rain' ? 1 : 0) - rainAmt) * ease2
+    mistAmt += ((weather === 'mist' ? 1 : 0) - mistAmt) * ease2
+    const night = Math.max(0, dark - 0.3) / 0.7
+    stars.alpha = moon.alpha = night * (1 - cloud * 0.85)
+    clouds.alpha = cloud * 0.55
+    clouds.x = -((offset * 0.04 + t * 3) % W)
+    mist.alpha = mistAmt * 0.35
+    overlay.tint = mix(0xff8a50, 0x0a1030, dark)
+    overlay.alpha = 0.55 * dark + 0.2 * (1 - Math.abs(2 * light - 1)) + 0.1 * cloud + 0.12 * rainAmt
+    // Fire glows brighter as it gets darker; it flickers unless motion is reduced.
+    const flick = reduced.matches ? 1 : 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3)
+    flame.visible = camp > 0.05
+    flame.alpha = camp
+    flame.scale.y = flick
+    glow.alpha = camp * (0.15 + 0.35 * dark) * flick
+    rain.clear()
+    if (rainAmt > 0.02) {
+      const w = app.screen.width / root.scale.x
+      for (const d of drops) {
+        const x = d.x * w
+        const y = ((d.y + t * d.v * 1.5) % 1) * H
+        rain.moveTo(x, y).lineTo(x - 2, y + 8)
+      }
+      rain.stroke({ width: 1, color: 0xaac4e0, alpha: 0.55 * rainAmt })
     }
   })
 

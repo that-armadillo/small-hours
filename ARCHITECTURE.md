@@ -26,12 +26,14 @@ src/
 - **Wanderer terrain is never stored.** `generateRegion(seed)` rebuilds a 64×64 region deterministically (value noise → water/grass/forest/hills; start in the largest landmass; 10 reachable, spaced places). Only seed, version, position and the explored mask are saved. Changing generation output requires a new `GEN_VERSION`.
 - **Travel pace:** 1 tile = 1 credited minute, 4-directional, uniform cost (no terrain penalties, per brief).
 - **The map is the destination picker.** Full-width viewport with pan/zoom (CSS transform over two 1024px canvases: terrain, and route + traveler). Places are real `<button>`s over the canvas, so keyboard, screen readers and touch work; hover/focus shows the ETA and previews the route (`routeFrom`, the same path `travel` walks). Terrain generation is unchanged, so no `GEN_VERSION` bump.
-- **Journey scene is PixiJS, lazy-loaded.** `Scene.tsx` computes a live `previewJourney` (same maths as `travel`, nothing saved) and tells `pixiScene.ts` the biome and mode (walk/stroll/rest); the save is only written once, at finish. Art is drawn in code; swap in illustrations in Phase 3. Don't name two files differing only by case (`scene.ts`/`Scene.tsx`): macOS tooling collides.
+- **Journey scene is PixiJS, lazy-loaded.** `Scene.tsx` computes a live `previewJourney` (same maths as `travel`, nothing saved) and tells `pixiScene.ts` the biome and mode (walk/stroll/rest); the save is only written once, at finish. Art is drawn in code; sprites come later in Phase 3. Don't name two files differing only by case (`scene.ts`/`Scene.tsx`): macOS tooling collides.
+
+- **Sky is wall-clock, not credited time.** `atmosphere.ts` derives light (20 min day) and weather (7 min slots, seeded) purely from `Date.now()`, so it is deterministic, never pauses, and has no effect on travel. A rest in the scene turns into a camp after 60 s (tracked inside `pixiScene.ts`, presentation only).
 
 ## Phases
 
 - [x] Phase 1: Foundation (categories, flexible/open-ended timer, pause, recovery, history, stats, persistence)
 - [ ] Phase 2: First playable Wanderer (done: generation, map, fog, destinations, travel, journey scene; next: destination-based session length)
-- [ ] Phase 3: Atmosphere and identity
+- [ ] Phase 3: Atmosphere and identity (done: day/night, weather, camp on rests over 60 s; next: audio, pixel-art traveler, more biomes, map transitions)
 - [ ] Phase 4: Exploration rewards
 - [ ] Phase 5: Quality and longevity
