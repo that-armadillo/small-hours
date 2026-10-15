@@ -50,6 +50,13 @@ export function WorldHome({ world, onStart, onBack }: Props) {
         </section>
       )}
 
+      {world.Customize && (
+        <section>
+          <h2>Customize</h2>
+          <world.Customize />
+        </section>
+      )}
+
       <section>
         <h2>Recent</h2>
         <SessionList sessions={sessions.slice(-5).reverse()} />

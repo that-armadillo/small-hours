@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { duration } from '../components'
 import { useStore } from '../store'
-import { paletteFor, unlockedPalettes } from './cosmetics'
+import { paletteFor } from './cosmetics'
 import { Biome, SIZE, distances, tileIndex } from './generate'
 import { TILE, WORLD, drawOverlay, drawTerrain } from './mapRender'
 import { MS_PER_TILE, type WandererSave, isSave, newSave, regionFor } from './save'
@@ -295,17 +295,6 @@ function WandererMap({ stored, readOnly, liveMs }: { stored: WandererSave } & Pa
           <button aria-label="Show the whole map" onClick={() => size && glide(whole(size))}>⤢</button>
         </div>
       </div>
-      {!readOnly && (
-        <div className="palettes" role="group" aria-label="Cloak colour">
-          <span className="muted small">Cloak</span>
-          {unlockedPalettes(save.journal).map((p) => (
-            <button key={p.id} className="chip" aria-pressed={paletteFor(save).id === p.id} onClick={() => saveWorld(WORLD_ID, { ...save, palette: p.id })}>
-              {p.name}
-            </button>
-          ))}
-          <span className="muted small">A new colour appears the first time you reach a new kind of land.</span>
-        </div>
-      )}
       <p className="muted small">
         Your traveler waits {BIOME_NAMES[here]}. {exploredPct}% of this region explored. Pinch to zoom, drag to move{readOnly ? '.' : ', click a place to head there.'}
       </p>
