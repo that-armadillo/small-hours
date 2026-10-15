@@ -169,6 +169,8 @@ ul.chips .chip { cursor: default; }
   transition: filter 2s ease;
 }
 .is-paused .scene { filter: brightness(0.7) saturate(0.8); }
+.journey-hud { position: absolute; top: 1.5rem; left: 0; right: 0; text-align: center; pointer-events: none; text-shadow: 0 1px 6px rgb(0 0 0 / 0.5); }
+.journey-hud p { margin: 0 0 0.4rem; }
 .session-ui { position: relative; text-align: center; padding: 16px; max-width: 560px; }
 .session-label { font-size: 1.1rem; margin: 0; }
 .timer { font-size: clamp(3.5rem, 14vw, 7rem); font-variant-numeric: tabular-nums; margin: 0.25rem 0; font-weight: 300; }

@@ -1,5 +1,5 @@
 import type { CompletedSession } from '../session/engine'
-import { distances, tileIndex } from './generate'
+import { Biome, type Point, distances, tileIndex } from './generate'
 import { MS_PER_TILE, type WandererSave, isSave, regionFor, reveal } from './save'
 
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
@@ -8,7 +8,7 @@ const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
  * Spends a finished session's time on steps toward the destination, one tile per MS_PER_TILE.
  * Pure: the same save and session always give the same result.
  */
-export function travel(save: WandererSave, session: CompletedSession): { save: WandererSave; events: string[] } {
+export function travel(save: WandererSave, session: Pick<CompletedSession, 'id' | 'creditedMs'>): { save: WandererSave; events: string[] } {
   if (save.lastSessionId === session.id) return { save, events: [] }
   const total = (save.carryMs ?? 0) + session.creditedMs
   const base = { ...save, lastSessionId: session.id }
@@ -54,4 +54,33 @@ export function travel(save: WandererSave, session: CompletedSession): { save: W
 /** World hook: leaves unreadable saves untouched. */
 export function creditSession(save: unknown, session: CompletedSession) {
   return isSave(save) ? travel(save, session) : { save, events: [] }
+}
+
+export interface Journey {
+  biome: Biome
+  /** Present while a destination is set, including the moment it is reached. */
+  destination?: { name: string; known: boolean }
+  arrived: boolean
+  /** Tiles walked so far, and the length of the whole trip from the saved position. */
+  stepsTaken: number
+  totalSteps: number
+}
+
+/** Where an in-progress session would have the traveler. Same maths as travel(); nothing is saved. */
+export function previewJourney(save: WandererSave, creditedMs: number): Journey {
+  const region = regionFor(save)
+  const out = travel(save, { id: 'preview', creditedMs }).save
+  const biome = region.tiles[tileIndex(out.position.x, out.position.y)] as Biome
+  const poi = region.pois.find((p) => p.id === save.destination)
+  if (!poi) return { biome, arrived: false, stepsTaken: 0, totalSteps: 0 }
+  const dist = distances(region, poi)
+  const at = (p: Point) => dist[tileIndex(p.x, p.y)]
+  const totalSteps = at(save.position)
+  return {
+    biome,
+    destination: { name: poi.name, known: out.explored[tileIndex(poi.x, poi.y)] === '1' },
+    arrived: at(out.position) === 0,
+    stepsTaken: totalSteps - at(out.position),
+    totalSteps,
+  }
 }

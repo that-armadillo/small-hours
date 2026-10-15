@@ -1,8 +1,16 @@
 import type { ComponentType, ReactNode } from 'react'
-import type { CompletedSession } from './session/engine'
+import type { ActiveSession, CompletedSession } from './session/engine'
 import { useStore } from './store'
 import { WandererPanel } from './wanderer/Panel'
+import { WandererScene } from './wanderer/Scene'
 import { creditSession } from './wanderer/travel'
+
+export interface SceneProps {
+  session: ActiveSession
+  elapsedMs: number
+  paused: boolean
+  immersive: boolean
+}
 
 // World registry. Shared code refers to worlds only through this list, never by hardcoded id.
 export interface WorldDefinition {
@@ -15,6 +23,8 @@ export interface WorldDefinition {
   art: ReactNode
   /** The world's own view on its page (map, progress…). Worlds without one show a placeholder. */
   Panel?: ComponentType
+  /** What fills the screen during a session. Worlds without one get a plain backdrop. */
+  Scene?: ComponentType<SceneProps>
   /** Called once per finished session; returns the new save and lines for the summary. */
   onCredit?: (save: unknown, session: CompletedSession) => { save: unknown; events: string[] }
 }
@@ -43,6 +53,7 @@ export const worlds: WorldDefinition[] = [
     description: 'A small traveler journeys through an endless fantasy landscape, uncovering maps and landmarks.',
     playable: true,
     Panel: WandererPanel,
+    Scene: WandererScene,
     onCredit: creditSession,
     art: svg(
       <>

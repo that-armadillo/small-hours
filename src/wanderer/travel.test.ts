@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CompletedSession } from '../session/engine'
 import { distances, tileIndex } from './generate'
 import { MS_PER_TILE, newSave, regionFor } from './save'
-import { travel } from './travel'
+import { previewJourney, travel } from './travel'
 
 const session = (id: string, steps: number, extraMs = 0): CompletedSession => ({
   id, worldId: 'wanderer', startedAt: 0, endedAt: 0, creditedMs: steps * MS_PER_TILE + extraMs,
@@ -58,5 +58,30 @@ describe('travel', () => {
     const { save } = setup()
     const out = travel(save, session('a', 6)).save
     expect(out.explored.split('1').length).toBeGreaterThan(save.explored.split('1').length)
+  })
+})
+
+describe('previewJourney', () => {
+  it('reports progress without changing the save', () => {
+    const { save, poi, away } = setup()
+    const before = JSON.stringify(save)
+    const j = previewJourney(save, 2 * MS_PER_TILE)
+    expect(j).toMatchObject({ arrived: false, stepsTaken: 2, totalSteps: away })
+    expect(j.destination?.name).toBe(poi.name)
+    expect(JSON.stringify(save)).toBe(before)
+  })
+
+  it('marks arrival and still names the destination', () => {
+    const { save, poi, away } = setup()
+    const j = previewJourney(save, (away + 5) * MS_PER_TILE)
+    expect(j).toMatchObject({ arrived: true, stepsTaken: away })
+    expect(j.destination).toEqual({ name: poi.name, known: true })
+  })
+
+  it('has no destination when none is chosen', () => {
+    const { save } = setup()
+    const j = previewJourney({ ...save, destination: undefined }, 5 * MS_PER_TILE)
+    expect(j.destination).toBeUndefined()
+    expect(j.arrived).toBe(false)
   })
 })

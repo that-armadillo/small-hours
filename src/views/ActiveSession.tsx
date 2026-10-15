@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { clock, duration, useCategoryName, useNow } from '../components'
 import { type ActiveSession, type CompletedSession, creditedMs, isPaused, isStale } from '../session/engine'
 import { useStore } from '../store'
-import { creditWorld } from '../worlds'
+import { creditWorld, worlds } from '../worlds'
 
 interface Props {
   active: ActiveSession
@@ -15,6 +15,7 @@ export function ActiveSessionView({ active, onFinished }: Props) {
   const now = useNow()
   const [immersive, setImmersive] = useState(false)
 
+  const Scene = worlds.find((w) => w.id === active.worldId)?.Scene
   const paused = isPaused(active)
   const elapsed = creditedMs(active, now)
   const planned = active.plannedMs
@@ -47,7 +48,11 @@ export function ActiveSessionView({ active, onFinished }: Props) {
 
   return (
     <div className={`session ${paused ? 'is-paused' : ''}`}>
-      <div className="scene" aria-hidden="true" />
+      {Scene ? (
+        <Scene session={active} elapsedMs={elapsed} paused={paused} immersive={immersive} />
+      ) : (
+        <div className="scene" aria-hidden="true" />
+      )}
       <div className="session-ui">
         {!immersive && (
           <p className="session-label">

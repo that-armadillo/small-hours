@@ -1,0 +1,67 @@
+import { useEffect, useMemo, useRef } from 'react'
+import { useStore } from '../store'
+import type { SceneProps } from '../worlds'
+import type { Scene, SceneState } from './pixiScene'
+import { MS_PER_TILE, isSave } from './save'
+import { Biome } from './generate'
+import { previewJourney } from './travel'
+
+export function WandererScene({ session, elapsedMs, paused, immersive }: SceneProps) {
+  const raw = useStore((s) => s.worldSaves[session.worldId])
+  const save = isSave(raw) ? raw : undefined
+  const carry = save?.carryMs ?? 0
+  const steps = Math.floor((carry + elapsedMs) / MS_PER_TILE)
+  // Only changes when a whole tile is walked; the bar below fills the gaps between tiles.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const journey = useMemo(() => save && previewJourney(save, elapsedMs), [save, steps])
+
+  const walking = !!journey?.destination && !journey.arrived
+  const state: SceneState = {
+    biome: journey?.biome ?? Biome.Grass,
+    mode: paused ? 'rest' : walking ? 'walk' : 'stroll',
+    arrived: !!journey?.arrived,
+  }
+
+  const host = useRef<HTMLDivElement>(null)
+  const scene = useRef<Scene>(undefined)
+  const latest = useRef(state)
+  latest.current = state
+
+  useEffect(() => {
+    let dead = false
+    // PixiJS is loaded on demand so the rest of the app doesn't pay for it. If it fails the CSS backdrop stays.
+    import('./pixiScene')
+      .then((m) => m.createScene(host.current!))
+      .then((s) => {
+        if (dead) return s.destroy()
+        scene.current = s
+        s.set(latest.current)
+      })
+      .catch(() => {})
+    return () => {
+      dead = true
+      scene.current?.destroy()
+      scene.current = undefined
+    }
+  }, [])
+
+  useEffect(() => {
+    scene.current?.set(state)
+  }, [state.biome, state.mode, state.arrived]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const frac = walking ? ((carry + elapsedMs) % MS_PER_TILE) / MS_PER_TILE : 0
+  const progress = journey?.arrived ? 1 : journey?.totalSteps ? Math.min(1, (journey.stepsTaken + frac) / journey.totalSteps) : 0
+  const name = journey?.destination?.known ? journey.destination.name : 'somewhere unexplored'
+
+  return (
+    <>
+      <div className="scene" aria-hidden="true" ref={host} />
+      {!immersive && journey?.destination && (
+        <div className="journey-hud">
+          <p aria-live="polite">{journey.arrived ? `You reached ${name}.` : `Heading for ${name}`}</p>
+          {!journey.arrived && <progress value={progress} max={1} aria-label="Journey progress" />}
+        </div>
+      )}
+    </>
+  )
+}
