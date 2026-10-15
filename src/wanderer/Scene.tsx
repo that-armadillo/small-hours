@@ -4,6 +4,7 @@ import { useStore } from '../store'
 import type { SceneProps } from '../worlds'
 import type { Scene, SceneState } from './pixiScene'
 import { MS_PER_TILE, isSave } from './save'
+import { type Soundscape, createSoundscape } from './audio'
 import { paletteFor } from './cosmetics'
 import { Biome } from './generate'
 import { previewJourney } from './travel'
@@ -25,6 +26,24 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
     landmark: journey?.destination?.type,
     palette: save && paletteFor(save).id,
   }
+
+  const sound = useStore((s) => s.sound)
+  const soundscape = useRef<Soundscape>(undefined)
+  useEffect(() => {
+    const s = (soundscape.current = createSoundscape())
+    return () => {
+      s.destroy()
+      soundscape.current = undefined
+    }
+  }, [])
+  useEffect(() => {
+    soundscape.current?.update({ on: sound, biome: state.biome, mode: state.mode })
+  }, [sound, state.biome, state.mode]) // eslint-disable-line react-hooks/exhaustive-deps
+  const wasArrived = useRef(state.arrived)
+  useEffect(() => {
+    if (state.arrived && !wasArrived.current) soundscape.current?.arrive()
+    wasArrived.current = state.arrived
+  }, [state.arrived])
 
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<Scene>(undefined)

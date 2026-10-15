@@ -19,6 +19,8 @@ interface Data {
   active?: ActiveSession
   /** Each world owns and validates its own save shape. */
   worldSaves: Record<string, unknown>
+  /** Synthesized scene sound. Off until the user turns it on. */
+  sound: boolean
 }
 
 interface Actions {
@@ -31,6 +33,7 @@ interface Actions {
   moveCategory(id: string, toIndex: number): void
   resetAll(): void
   saveWorld(id: string, save: unknown): void
+  setSound(on: boolean): void
   addCategory(name: string): string
   renameCategory(id: string, name: string): void
 }
@@ -49,6 +52,7 @@ export const useStore = create<Data & Actions>()(
         categories: defaultCategories,
         sessions: [],
         worldSaves: {},
+        sound: false,
         startSession: (opts) => set({ active: engine.start(opts, Date.now()) }),
         pause: () => update(engine.pause),
         resume: () => update(engine.resume),
@@ -72,6 +76,7 @@ export const useStore = create<Data & Actions>()(
           }),
         resetAll: () => set({ categories: defaultCategories, sessions: [], active: undefined, worldSaves: {} }),
         saveWorld: (id, save) => set((s) => ({ worldSaves: { ...s.worldSaves, [id]: save } })),
+        setSound: (sound) => set({ sound }),
         addCategory: (name) => {
           const id = crypto.randomUUID()
           set((s) => ({ categories: [...s.categories, { id, name }] }))
@@ -85,7 +90,7 @@ export const useStore = create<Data & Actions>()(
       name: STORAGE_KEY,
       version: STORE_VERSION,
       migrate: (persisted, version) => migrate(persisted, version) as Required<Data>,
-      partialize: ({ categories, sessions, active, worldSaves }) => ({ categories, sessions, active, worldSaves }),
+      partialize: ({ categories, sessions, active, worldSaves, sound }) => ({ categories, sessions, active, worldSaves, sound }),
     },
   ),
 )

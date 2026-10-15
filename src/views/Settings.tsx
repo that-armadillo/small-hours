@@ -8,6 +8,8 @@ export function Settings() {
   const categories = useStore((s) => s.categories)
   const renameCategory = useStore((s) => s.renameCategory)
   const moveCategory = useStore((s) => s.moveCategory)
+  const sound = useStore((s) => s.sound)
+  const setSound = useStore((s) => s.setSound)
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState(false)
   const listRef = useRef<HTMLUListElement>(null)
@@ -99,6 +101,14 @@ export function Settings() {
             <AddCategory />
           </>
         )}
+      </section>
+
+      <section>
+        <h2>Sound</h2>
+        <label>
+          <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} /> Quiet sounds in the journey scene
+        </label>
+        <p className="muted small">Soft wind, footsteps and a chime on arrival. Off by default; it never changes your progress.</p>
       </section>
 
       <section>
