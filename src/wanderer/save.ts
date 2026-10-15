@@ -16,6 +16,8 @@ export interface WandererSave {
   lastSessionId?: string
   /** Places reached, in order. Absent on saves from before the journal; they stay valid. */
   journal?: JournalEntry[]
+  /** Chosen traveler palette id (cosmetic). Falls back to the default if it isn't unlocked. */
+  palette?: string
 }
 
 export const REVEAL_RADIUS = 4
@@ -53,6 +55,7 @@ export function isSave(v: unknown): v is WandererSave {
   return (
     !!s && typeof s.seed === 'number' && typeof s.version === 'number' && typeof s.explored === 'string' &&
     s.explored.length === SIZE * SIZE && typeof s.position?.x === 'number' && typeof s.position?.y === 'number' &&
-    (s.journal === undefined || (Array.isArray(s.journal) && s.journal.every(isEntry)))
+    (s.journal === undefined || (Array.isArray(s.journal) && s.journal.every(isEntry))) &&
+    (s.palette === undefined || typeof s.palette === 'string')
   )
 }

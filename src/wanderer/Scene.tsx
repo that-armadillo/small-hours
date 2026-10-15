@@ -4,6 +4,7 @@ import { useStore } from '../store'
 import type { SceneProps } from '../worlds'
 import type { Scene, SceneState } from './pixiScene'
 import { MS_PER_TILE, isSave } from './save'
+import { paletteFor } from './cosmetics'
 import { Biome } from './generate'
 import { previewJourney } from './travel'
 
@@ -22,6 +23,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
     mode: paused ? 'rest' : walking ? 'walk' : 'stroll',
     arrived: !!journey?.arrived,
     landmark: journey?.destination?.type,
+    palette: save && paletteFor(save).id,
   }
 
   const host = useRef<HTMLDivElement>(null)
@@ -49,7 +51,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
 
   useEffect(() => {
     scene.current?.set(state)
-  }, [state.biome, state.mode, state.arrived, state.landmark]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state.biome, state.mode, state.arrived, state.landmark, state.palette]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const frac = walking ? ((carry + elapsedMs) % MS_PER_TILE) / MS_PER_TILE : 0
   const progress = journey?.arrived ? 1 : journey?.totalSteps ? Math.min(1, (journey.stepsTaken + frac) / journey.totalSteps) : 0

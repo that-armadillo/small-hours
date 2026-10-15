@@ -1,5 +1,6 @@
 import { Application, Container, Graphics } from 'pixi.js'
 import { Biome, type PoiType, mulberry32 } from './generate'
+import { type Palette, paletteById } from './cosmetics'
 import { daylight, weatherAt } from './atmosphere'
 
 // Side-scrolling journey scene. Pure presentation: it is told what to show and never touches saves.
@@ -12,6 +13,8 @@ export interface SceneState {
   arrived: boolean
   /** What stands at the destination; shown once the traveler arrives. */
   landmark?: PoiType
+  /** Cosmetic traveler palette id. */
+  palette?: string
 }
 export interface Scene {
   set(state: SceneState): void
@@ -213,11 +216,11 @@ const FRAMES: Record<string, string[]> = {
 }
 const WALK = ['a', 'p1', 'b', 'p2']
 
-function buildFrame(rows: string[]) {
+function buildFrame(rows: string[], pal: Record<string, number>) {
   const g = new Graphics()
   rows.forEach((row, y) => {
     for (const m of row.matchAll(/(.)\1*/g)) {
-      const color = PAL[m[1]]
+      const color = pal[m[1]]
       if (color !== undefined) g.rect(m.index! * PX, (y - rows.length) * PX, m[0].length * PX, PX).fill(color)
     }
   })
@@ -227,14 +230,23 @@ function buildFrame(rows: string[]) {
 
 function buildTraveler() {
   const c = new Container()
-  const frames = Object.fromEntries(Object.entries(FRAMES).map(([k, rows]) => [k, buildFrame(rows)]))
-  for (const f of Object.values(frames)) c.addChild(f)
+  let frames: Record<string, Graphics> = {}
+  let current = 'idle'
   /** Shows exactly one frame. */
   const show = (name: string) => {
+    current = name
     for (const [k, f] of Object.entries(frames)) f.visible = k === name
   }
-  show('idle')
-  return { c, show }
+  // Cosmetic only: swaps the cloak shades and redraws the frames.
+  const paint = ({ cloak: [G, g, l] }: Palette) => {
+    for (const f of c.removeChildren()) f.destroy()
+    const pal = { ...PAL, G, g, l }
+    frames = Object.fromEntries(Object.entries(FRAMES).map(([k, rows]) => [k, buildFrame(rows, pal)]))
+    for (const f of Object.values(frames)) c.addChild(f)
+    show(current)
+  }
+  paint(paletteById())
+  return { c, show, paint }
 }
 
 function buildTent() {
@@ -467,6 +479,7 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
 
   return {
     set: (s) => {
+      if (s.palette !== state.palette) traveler.paint(paletteById(s.palette))
       state = s
     },
     destroy: () => {

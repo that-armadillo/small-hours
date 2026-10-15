@@ -102,6 +102,7 @@ export function drawOverlay(
   ctx: CanvasRenderingContext2D,
   at: Point,
   routes: { path: Point[]; color: string; alpha: number }[],
+  body = '#f2b880',
 ) {
   ctx.clearRect(0, 0, WORLD, WORLD)
   for (const { path, color, alpha } of routes) {
@@ -122,7 +123,7 @@ export function drawOverlay(
   ctx.stroke()
   ctx.fillStyle = '#8a5a3c'
   ctx.fillRect(x + 2, y + 5, 4, 8)
-  ctx.fillStyle = '#f2b880'
+  ctx.fillStyle = body
   ctx.fillRect(x + 6, y + 5, 6, 10)
   ctx.fillStyle = '#f3ece0'
   ctx.fillRect(x + 6, y + 1, 6, 4)
