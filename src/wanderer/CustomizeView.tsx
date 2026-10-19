@@ -66,7 +66,18 @@ export function WandererCustomize() {
                 <p className="small">{shown.name}</p>
               </div>
               <div>
-                <div className="slots" role="radiogroup" aria-label="Cloak colour">
+                <div
+                  className="slots"
+                  role="radiogroup"
+                  aria-label="Cloak colour"
+                  onKeyDown={(e) => {
+                    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+                    if (!step) return
+                    const slots = [...e.currentTarget.querySelectorAll<HTMLElement>('.slot')]
+                    slots[(slots.indexOf(document.activeElement as HTMLElement) + step + slots.length) % slots.length]?.focus()
+                    e.preventDefault()
+                  }}
+                >
                   {PALETTES.map((p) => {
                     const locked = !open.has(p.id)
                     return (
