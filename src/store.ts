@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware'
 import { STORE_VERSION, migrate } from './migrate'
 import * as engine from './session/engine'
 import type { ActiveSession, CompletedSession, StartOptions } from './session/engine'
+import { startAllowed, worlds } from './worlds'
 
 export interface ActivityCategory {
   id: string
@@ -53,7 +54,12 @@ export const useStore = create<Data & Actions>()(
         sessions: [],
         worldSaves: {},
         sound: false,
-        startSession: (opts) => set({ active: engine.start(opts, Date.now()) }),
+        startSession: (opts) => {
+          // worlds.tsx imports this store; the cycle is safe because both only use each other at call time.
+          const world = worlds.find((w) => w.id === opts.worldId)
+          if (world && !startAllowed(world, get().worldSaves[world.id])) return
+          set({ active: engine.start(opts, Date.now()) })
+        },
         pause: () => update(engine.pause),
         resume: () => update(engine.resume),
         touch: () => update((a, now) => ({ ...a, lastSeenAt: now })),
