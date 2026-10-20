@@ -46,7 +46,7 @@ export function WandererCustomize() {
         <Traveler palette={current} px={4} label={`Your traveler in the ${current.name} cloak`} />
         <div>
           <p className="customize-label">Cloak: {current.name}</p>
-          <button onClick={() => setOpen(true)}>Change cloak</button>
+          <button className="text" onClick={() => setOpen(true)}>Change cloak <span aria-hidden="true">→</span></button>
         </div>
       </div>
       <p className="muted small">A new colour appears the first time you reach a new kind of land.</p>
@@ -96,7 +96,12 @@ export function WandererCustomize() {
                       >
                         <span className="swatch" style={{ background: `linear-gradient(#${p.cloak[2].toString(16).padStart(6, '0')} 0 33%, #${p.cloak[1].toString(16).padStart(6, '0')} 33% 66%, #${p.cloak[0].toString(16).padStart(6, '0')} 66%)` }} aria-hidden="true" />
                         <span>{p.name}</span>
-                        {locked && <span className="small" aria-hidden="true">🔒</span>}
+                        {locked && (
+                          <svg className="lock" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <rect x="3" y="7" width="10" height="7" rx="2" />
+                            <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+                          </svg>
+                        )}
                       </button>
                     )
                   })}

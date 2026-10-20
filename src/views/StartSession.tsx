@@ -83,7 +83,7 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
       <p className="muted">World: <strong>{world.name}</strong></p>
 
       <div className="actions">
-        <button className="ghost" onClick={onCancel}>Cancel</button>
+        <button className="text" onClick={onCancel}>Cancel</button>
         <button
           className="primary"
           disabled={!allowed}

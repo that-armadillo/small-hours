@@ -301,15 +301,15 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
         <div className="map-status">
           {canStart(save) ? (
             <>
-              <span>Heading to <strong>{destinationName(save)}</strong></span>
+              <span className="status-text"><span className="status-label">Destination</span><strong>{destinationName(save)}</strong></span>
               {onStart && <button className="primary" onClick={onStart}>Start session</button>}
             </>
           ) : (
-            <span className="muted">Choose a place on the map to head for.</span>
+            <span className="status-text"><span className="status-label">Destination</span><span className="muted">Choose a place on the map to head for.</span></span>
           )}
         </div>
       )}
-      <p className="muted small">
+      <p className="muted small map-hint">
         Your traveler waits {BIOME_NAMES[here]}. {exploredPct}% of this region explored. Pinch to zoom, drag to move{readOnly ? '.' : ', click a place to head there.'}
       </p>
     </div>
