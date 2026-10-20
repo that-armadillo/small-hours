@@ -271,3 +271,35 @@ button.hold { position: relative; overflow: hidden; border-color: #a5525a; backg
 .map-status { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 0.75rem; }
 
 input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgb(242 184 128 / 0.25); }
+
+/* World page hierarchy: banner carries the action and totals, the map leads, secondary info sits in cards. */
+.eyebrow { font-size: 0.9rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 0 0 0.7rem; }
+.world-banner { min-height: 240px; }
+.banner-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.75rem; }
+.banner-stats { display: flex; gap: 1.5rem; list-style: none; margin: 0; padding: 0; }
+.banner-stats li { display: flex; flex-direction: column; line-height: 1.2; }
+.banner-stats strong { font-size: 1.15rem; font-weight: 600; }
+.banner-stats span { font-size: 0.75rem; color: var(--muted); }
+.wanderer .map-viewport { box-shadow: var(--shadow); }
+.map-status { margin-top: 0; padding: 0.7rem 0.7rem 0.7rem 1.1rem; justify-content: space-between; flex-wrap: nowrap;
+  background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.status-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.status-text strong { font-size: 1.05rem; }
+.status-label { font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.map-status .primary { flex: none; }
+.map-hint { margin: 0; text-align: center; opacity: 0.8; }
+.world-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; margin-bottom: 2.5rem; }
+.world-cards .card { margin: 0; }
+.card { background: var(--glass); border: 1px solid var(--glass-line); box-shadow: var(--shadow); border-radius: 22px; padding: 1.1rem 1.25rem 1.25rem; }
+.card .sessions li:last-child { border-bottom: 0; }
+.card > .muted:not(h2) { margin: 0; }
+.card .customize .small { margin: 0.75rem 0 0; }
+.card .wardrobe-summary { margin-bottom: 0; }
+@media (max-width: 480px) { .map-status { flex-wrap: wrap; } .map-status .primary { width: 100%; } }
+
+/* Text buttons: quiet in-line actions. Accent-coloured, no pill, 40px hit area. */
+button.text { background: none; border: 0; border-radius: 8px; padding: 0.55rem 0.5rem; min-height: 40px; color: var(--accent); font-weight: 500; }
+button.text:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+button.text.back { margin: 0 0 0.75rem -0.5rem; }
+.wardrobe-summary button.text { padding-left: 0; }
+.slot .lock { flex: none; margin-left: auto; opacity: 0.8; }

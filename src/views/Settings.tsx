@@ -52,7 +52,7 @@ export function Settings() {
       <section>
         <div className="section-head">
           <h2>Activity categories</h2>
-          <button className="ghost" aria-pressed={editing} onClick={() => setEditing(!editing)}>
+          <button className="text" aria-pressed={editing} onClick={() => setEditing(!editing)}>
             {editing ? 'Done' : 'Edit'}
           </button>
         </div>
