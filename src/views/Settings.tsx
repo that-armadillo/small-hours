@@ -51,7 +51,7 @@ export function Settings() {
     <>
       <section>
         <div className="section-head">
-          <h2>Activity categories</h2>
+          <h2 className="eyebrow">Activity categories</h2>
           <button className="text" aria-pressed={editing} onClick={() => setEditing(!editing)}>
             {editing ? 'Done' : 'Edit'}
           </button>
@@ -104,7 +104,7 @@ export function Settings() {
       </section>
 
       <section>
-        <h2>Sound</h2>
+        <h2 className="eyebrow">Sound</h2>
         <label>
           <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} /> Quiet sounds in the journey scene
         </label>
@@ -112,7 +112,7 @@ export function Settings() {
       </section>
 
       <section>
-        <h2>Data</h2>
+        <h2 className="eyebrow">Data</h2>
         <button className="danger" onClick={() => setConfirming(true)}>Reset all progress…</button>
         {confirming && <ResetDialog onClose={() => setConfirming(false)} />}
       </section>

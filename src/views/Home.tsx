@@ -26,7 +26,7 @@ export function Home({ onOpenWorld }: { onOpenWorld: (id: string) => void }) {
       </section>
 
       <section>
-        <h2>Choose a world</h2>
+        <h2 className="eyebrow">Choose a world</h2>
         <div className="worlds">
           {worlds.map((w) => (
             <button
