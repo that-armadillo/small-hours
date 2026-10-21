@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { duration } from '../components'
 import { useStore } from '../store'
 import { paletteFor } from './cosmetics'
-import { Biome, SIZE, distances, tileIndex } from './generate'
+import { Biome, distances, tileIndex } from './generate'
 import { TILE, WORLD, drawOverlay, drawTerrain } from './mapRender'
+import { exploredPercent } from './rewards'
 import { MS_PER_TILE, type WandererSave, isSave, newSave, regionFor } from './save'
 import { canStart, destinationName, rumour, routeFrom, travel } from './travel'
 import { type View, centerOn, clampView, minZoom, zoomAt } from './viewport'
@@ -75,7 +76,7 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
   const isExplored = (p: { x: number; y: number }) => save.explored[tileIndex(p.x, p.y)] === '1'
   const eta = (steps: number) => Math.max(0, steps * MS_PER_TILE - (save.carryMs ?? 0))
   const pois = region.pois.map((poi) => ({ poi, steps: dist[tileIndex(poi.x, poi.y)] }))
-  const exploredPct = Math.round((save.explored.split('1').length - 1) / (SIZE * SIZE) * 100)
+  const exploredPct = exploredPercent(save.explored)
   const here = region.tiles[tileIndex(save.position.x, save.position.y)] as Biome
   const home = (s: { w: number; h: number }) =>
     centerOn(save.position.x * TILE + TILE / 2, save.position.y * TILE + TILE / 2, INITIAL_ZOOM, s.w, s.h, WORLD)
