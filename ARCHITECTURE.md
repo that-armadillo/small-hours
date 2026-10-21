@@ -41,17 +41,18 @@ src/
 - [x] Phase 1: Foundation (categories, flexible/open-ended timer, pause, recovery, history, stats, persistence)
 - [ ] Phase 2: First playable Wanderer (done: generation, map, fog, destinations, travel, journey scene; next: destination-based session length)
 - [x] Phase 3: Atmosphere and identity (day/night, weather, camp on rests over 60 s; pixel-art traveler, richer biomes and a drawn landmark per place type; map transitions)
-- [ ] Phase 4: Exploration rewards (deliverables: landmark discoveries, simple collectibles, journal, achievements, expedition summaries, character cosmetics, map and exploration statistics. Acceptance: completing an expedition can unlock a landmark, update the map, create a journal entry and award an achievement without duplicating rewards)
-  - [ ] Landmark discoveries
-  - [ ] Simple collectibles
+- [x] Phase 4: Exploration rewards (deliverables: landmark discoveries, simple collectibles, journal, achievements, expedition summaries, character cosmetics, map and exploration statistics. Acceptance: completing an expedition can unlock a landmark, update the map, create a journal entry and award an achievement without duplicating rewards)
+  - [x] Landmark discoveries
+  - [x] Simple collectibles
   - [x] Journal
-  - [ ] Achievements (no streaks or penalties)
-  - [ ] Expedition summaries
+  - [x] Achievements (no streaks or penalties)
+  - [x] Expedition summaries
   - [x] Character cosmetics
-  - [ ] Map and exploration statistics
+  - [x] Map and exploration statistics
 - [ ] Phase 5: Quality and longevity (deliverables: additional generated regions, expanded content templates, more varied points of interest, save migrations, background-session recovery, performance, accessibility, optional YouTube integration, save import/export, more complete settings. Acceptance: reliable across long sessions, refreshes, world expansion and repeated use)
   - [ ] Additional generated regions, richer content templates and points of interest
   - [ ] Save migrations (done: store `migrate` scaffold; next: real steps as shapes change)
   - [ ] Background-session recovery, performance, accessibility pass
   - [ ] Save import/export, more complete settings, optional YouTube integration
+- **Rewards are derived, never stored.** `rewards.ts` computes spotted places (explored mask), keepsakes (one per place kind, from the journal), achievements and stats from the save, so nothing needs a migration and nothing can be granted twice. `travel` appends `rewardEvents(before, after)` to its events, which the session summary already shows. Achievements are milestones only: no streaks, no penalties.
 - Audio (Phase 3 leftover) is done: see Decisions.

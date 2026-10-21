@@ -1,6 +1,7 @@
 import type { CompletedSession } from '../session/engine'
 import { Biome, type PointOfInterest, type PoiType, type Point, type Region, SIZE, distances, tileIndex } from './generate'
 import { recordArrival } from './journal'
+import { rewardEvents } from './rewards'
 import { MS_PER_TILE, type WandererSave, isSave, regionFor, reveal } from './save'
 
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
@@ -43,18 +44,16 @@ export function travel(save: WandererSave, session: Pick<CompletedSession, 'id' 
   const arrived = taken === path.length
   const events = taken ? [`Your traveler walked ${taken} ${taken === 1 ? 'tile' : 'tiles'}.`] : []
   if (arrived) events.push(`You reached ${poi.name}.`)
-  return {
-    save: {
-      ...base,
-      position: { x, y },
-      explored,
-      destination: arrived ? undefined : poi.id,
-      // Unspent steps (after arriving) go back into the pot.
-      carryMs: total - taken * MS_PER_TILE,
-      journal: arrived ? recordArrival(save.journal, poi, session) : save.journal,
-    },
-    events,
+  const next: WandererSave = {
+    ...base,
+    position: { x, y },
+    explored,
+    destination: arrived ? undefined : poi.id,
+    // Unspent steps (after arriving) go back into the pot.
+    carryMs: total - taken * MS_PER_TILE,
+    journal: arrived ? recordArrival(save.journal, poi, session) : save.journal,
   }
+  return { save: next, events: [...events, ...rewardEvents(save, next)] }
 }
 
 /** World hook: leaves unreadable saves untouched. */

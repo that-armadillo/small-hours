@@ -312,3 +312,8 @@ button.text:hover:not(:disabled) { text-decoration: underline; text-underline-of
 button.text.back { margin: 0 0 0.75rem -0.5rem; }
 .wardrobe-summary button.text { padding-left: 0; }
 .slot .lock { flex: none; margin-left: auto; opacity: 0.8; }
+
+.journal-sections details { border-top: 1px solid var(--glass-line); }
+.journal-sections summary { display: flex; justify-content: space-between; align-items: center; padding: 0.7rem 0; cursor: pointer; font-weight: 500; }
+.journal-sections summary:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+.journal-sections details[open] > summary { padding-bottom: 0.35rem; }
