@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CompletedSession } from '../session/engine'
 import { distances, tileIndex } from './generate'
 import { MS_PER_TILE, newSave, regionFor } from './save'
-import { canStart, destinationName, previewJourney, routeFrom, timeToDestination, travel } from './travel'
+import { canStart, destinationName, previewJourney, routeFrom, rumour, timeToDestination, travel } from './travel'
 
 const session = (id: string, steps: number, extraMs = 0): CompletedSession => ({
   id, worldId: 'wanderer', startedAt: 0, endedAt: 0, creditedMs: steps * MS_PER_TILE + extraMs,
@@ -75,7 +75,7 @@ describe('previewJourney', () => {
     const { save, poi, away } = setup()
     const j = previewJourney(save, (away + 5) * MS_PER_TILE)
     expect(j).toMatchObject({ arrived: true, stepsTaken: away })
-    expect(j.destination).toEqual({ name: poi.name, known: true, type: poi.type })
+    expect(j.destination).toEqual({ name: poi.name, known: true, type: poi.type, biome: poi.biome })
   })
 
   it('has no destination when none is chosen', () => {
@@ -118,7 +118,7 @@ describe('canStart', () => {
     expect(canStart(newSave(1234))).toBe(false)
     expect(canStart(save)).toBe(true)
     expect(destinationName(newSave(1234))).toBeUndefined()
-    expect(destinationName(save)).toBe('somewhere unexplored')
+    expect(destinationName(save)).toBe(rumour(poi.biome))
     expect(destinationName({ ...save, explored: '1'.repeat(save.explored.length) })).toBe(poi.name)
   })
 

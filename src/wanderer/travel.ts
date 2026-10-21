@@ -65,7 +65,7 @@ export function creditSession(save: unknown, session: CompletedSession) {
 export interface Journey {
   biome: Biome
   /** Present while a destination is set, including the moment it is reached. */
-  destination?: { name: string; known: boolean; type: PoiType }
+  destination?: { name: string; known: boolean; type: PoiType; biome: Biome }
   arrived: boolean
   /** Tiles walked so far, and the length of the whole trip from the saved position. */
   stepsTaken: number
@@ -84,7 +84,7 @@ export function previewJourney(save: WandererSave, creditedMs: number): Journey 
   const totalSteps = at(save.position)
   return {
     biome,
-    destination: { name: poi.name, known: out.explored[tileIndex(poi.x, poi.y)] === '1', type: poi.type },
+    destination: { name: poi.name, known: out.explored[tileIndex(poi.x, poi.y)] === '1', type: poi.type, biome: poi.biome },
     arrived: at(out.position) === 0,
     stepsTaken: totalSteps - at(out.position),
     totalSteps,
@@ -105,9 +105,19 @@ export const suggestedMs = (save: unknown) => (isSave(save) ? timeToDestination(
 /** A Wanderer session needs somewhere to go: a chosen destination that hasn't been reached yet. */
 export const canStart = (save: unknown) => suggestedMs(save) !== undefined
 
+const RUMOURS: Record<Biome, string> = {
+  [Biome.Water]: 'something by the water',
+  [Biome.Grass]: 'something across the grass',
+  [Biome.Forest]: 'something in the forest',
+  [Biome.Hills]: 'something in the hills',
+}
+
+/** How an unexplored place is described, on the map and wherever it is the destination. */
+export const rumour = (biome: Biome) => RUMOURS[biome]
+
 /** Name of the chosen destination; unexplored places stay a mystery, as on the map. */
 export function destinationName(save: unknown): string | undefined {
   if (!isSave(save)) return undefined
   const poi = regionFor(save).pois.find((p) => p.id === save.destination)
-  return poi && (save.explored[tileIndex(poi.x, poi.y)] === '1' ? poi.name : 'somewhere unexplored')
+  return poi && (save.explored[tileIndex(poi.x, poi.y)] === '1' ? poi.name : rumour(poi.biome))
 }

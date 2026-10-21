@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bar, clock, duration, useCategoryName, useNow } from '../components'
+import { clock, duration, useCategoryName, useNow } from '../components'
 import { type ActiveSession, type CompletedSession, creditedMs, isPaused, isStale } from '../session/engine'
 import { useStore } from '../store'
 import { type WorldDefinition, creditWorld, worlds } from '../worlds'
@@ -25,7 +25,6 @@ export function ActiveSessionView({ active, onFinished }: Props) {
   const elapsed = creditedMs(active, now)
   const planned = active.plannedMs
   const reached = planned !== undefined && elapsed >= planned
-  const sessionBar = planned !== undefined && !immersive ? <Bar label="Session" value={elapsed} max={planned} /> : null
   const end = () => {
     const done = finish()
     if (done) onFinished(done, creditWorld(done))
@@ -55,11 +54,10 @@ export function ActiveSessionView({ active, onFinished }: Props) {
   return (
     <div className={`session ${paused ? 'is-paused' : ''}`}>
       {Scene ? (
-        <Scene session={active} elapsedMs={elapsed} paused={paused} immersive={immersive} hud={sessionBar} />
+        <Scene session={active} elapsedMs={elapsed} paused={paused} immersive={immersive} hud={null} />
       ) : (
         <>
           <div className="scene" aria-hidden="true" />
-          {sessionBar && <div className="hud">{sessionBar}</div>}
         </>
       )}
       <div className="session-ui">
@@ -69,7 +67,10 @@ export function ActiveSessionView({ active, onFinished }: Props) {
             {active.description && <span className="muted"> · {active.description}</span>}
           </p>
         )}
-        <p className="timer" role="timer" aria-label={`Elapsed ${duration(elapsed)}`}>{clock(elapsed)}</p>
+        <div className={`timer-ring${planned !== undefined ? ' has-ring' : ''}${reached ? ' is-done' : ''}`}>
+          {planned !== undefined && <ProgressRing fraction={elapsed / planned} />}
+          <p className="timer" role="timer" aria-label={`Elapsed ${duration(elapsed)}`}>{clock(elapsed)}</p>
+        </div>
         <p className="muted" aria-live="polite">
           {paused ? 'Resting. Take all the time you need.' : reached ? `Your planned ${duration(planned)} is complete. Keep going as long as you like.` : ''}
         </p>
@@ -94,6 +95,19 @@ export function ActiveSessionView({ active, onFinished }: Props) {
       {mapOpen && World?.Panel && <MapOverlay Panel={World.Panel} elapsedMs={elapsed} onClose={() => setMapOpen(false)} />}
       {isStale(active, now) && <Recovery active={active} now={now} onFinish={end} />}
     </div>
+  )
+}
+
+const RING_R = 46
+const RING_C = 2 * Math.PI * RING_R
+
+function ProgressRing({ fraction }: { fraction: number }) {
+  const f = Math.min(1, Math.max(0, fraction))
+  return (
+    <svg className="ring" viewBox="0 0 100 100" aria-hidden="true">
+      <circle className="ring-track" cx="50" cy="50" r={RING_R} />
+      <circle className="ring-fill" cx="50" cy="50" r={RING_R} strokeDasharray={RING_C} strokeDashoffset={RING_C * (1 - f)} />
+    </svg>
   )
 }
 

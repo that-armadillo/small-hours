@@ -5,17 +5,10 @@ import { paletteFor } from './cosmetics'
 import { Biome, SIZE, distances, tileIndex } from './generate'
 import { TILE, WORLD, drawOverlay, drawTerrain } from './mapRender'
 import { MS_PER_TILE, type WandererSave, isSave, newSave, regionFor } from './save'
-import { canStart, destinationName, routeFrom, travel } from './travel'
+import { canStart, destinationName, rumour, routeFrom, travel } from './travel'
 import { type View, centerOn, clampView, minZoom, zoomAt } from './viewport'
 
 const WORLD_ID = 'wanderer'
-
-const RUMOURS: Record<Biome, string> = {
-  [Biome.Water]: 'Something by the water',
-  [Biome.Grass]: 'Something across the grass',
-  [Biome.Forest]: 'Something in the forest',
-  [Biome.Hills]: 'Something in the hills',
-}
 
 const BIOME_NAMES: Record<Biome, string> = {
   [Biome.Water]: 'by the water',
@@ -23,6 +16,8 @@ const BIOME_NAMES: Record<Biome, string> = {
   [Biome.Forest]: 'in the forest',
   [Biome.Hills]: 'in the foothills',
 }
+
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 
 export interface PanelProps {
   /** Look but don't touch: used during a session, where the destination can't be changed. */
@@ -247,7 +242,7 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
         {view && size && pois.map(({ poi, steps }) => {
           const known = isExplored(poi)
           const target = save.destination === poi.id
-          const name = known ? poi.name : `${RUMOURS[poi.biome]}`
+          const name = known ? poi.name : cap(rumour(poi.biome))
           return (
             <button
               key={poi.id}
@@ -282,7 +277,7 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
             style={{ ...pos(tip.poi), left: Math.min(size.w - 110, Math.max(110, pos(tip.poi)!.left)) }}
             aria-hidden="true"
           >
-            <strong>{isExplored(tip.poi) ? tip.poi.name : `${RUMOURS[tip.poi.biome]}…`}</strong>
+            <strong>{isExplored(tip.poi) ? tip.poi.name : `${cap(rumour(tip.poi.biome))}…`}</strong>
             <span>~{duration(eta(tip.steps))} away</span>
             <span className="muted small">
               {save.destination === tip.poi.id ? (readOnly ? 'Heading here' : 'Heading here · click to clear') : readOnly ? '' : 'Click to head there'}
@@ -301,7 +296,7 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
         <div className="map-status">
           {canStart(save) ? (
             <>
-              <span className="status-text"><span className="status-label">Destination</span><strong>{destinationName(save)}</strong></span>
+              <span className="status-text"><span className="status-label">Destination</span><strong>{cap(destinationName(save) ?? "")}</strong></span>
               {onStart && <button className="primary" onClick={onStart}>Start session</button>}
             </>
           ) : (
