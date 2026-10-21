@@ -64,6 +64,10 @@ export function collected(journal: JournalEntry[] = []): PoiType[] {
   return [...new Set([...journal].sort((a, b) => a.at - b.at).map((e) => e.type))]
 }
 
+/** Whole percent of the map uncovered; rounds down so the map caption and the journal always agree. */
+export const exploredPercent = (explored: string) =>
+  Math.floor((100 * [...explored].filter((c) => c === '1').length) / (SIZE * SIZE))
+
 export function statsFor(save: WandererSave): Stats {
   const pois = regionFor(save).pois
   const journal = save.journal ?? []
@@ -72,7 +76,7 @@ export function statsFor(save: WandererSave): Stats {
     found: foundPois(save, pois).length,
     places: pois.length,
     reached: arrivals.length,
-    exploredPct: Math.floor((100 * [...save.explored].filter((c) => c === '1').length) / (SIZE * SIZE)),
+    exploredPct: exploredPercent(save.explored),
     keepsakes: collected(journal).length,
     keepsakeKinds: Object.keys(KEEPSAKES).length,
     biomesReached: new Set(arrivals.map((e) => e.biome)).size,

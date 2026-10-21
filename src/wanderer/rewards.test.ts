@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { generateRegion } from './generate'
-import { ACHIEVEMENTS, collected, earnedAchievements, rewardEvents, statsFor } from './rewards'
+import { ACHIEVEMENTS, collected, earnedAchievements, exploredPercent, rewardEvents, statsFor } from './rewards'
 import { newSave, regionFor } from './save'
 import { travel } from './travel'
 
@@ -19,6 +19,12 @@ describe('rewards', () => {
     const s = newSave(7)
     expect(collected(s.journal)).toEqual([])
     expect(statsFor(s).reached).toBe(0)
+  })
+  it('explored percent rounds down and matches the stats', () => {
+    const { save } = reach()
+    const count = [...save.explored].filter((c) => c === '1').length
+    expect(exploredPercent(save.explored)).toBe(Math.floor((100 * count) / 4096))
+    expect(statsFor(save).exploredPct).toBe(exploredPercent(save.explored))
   })
   it('arriving gives a keepsake and First steps once', () => {
     const { save, events, poi } = reach()

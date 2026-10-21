@@ -14,10 +14,19 @@ export function History() {
   const rows = [...byCategory].sort((a, b) => b[1] - a[1])
   const max = rows[0]?.[1] ?? 1
 
+  if (!sessions.length) {
+    return (
+      <section>
+        <h2 className="eyebrow">Your time</h2>
+        <p className="muted">No sessions yet. Finish one and your time will add up here.</p>
+      </section>
+    )
+  }
+
   return (
     <>
       <section>
-        <h2>Your time</h2>
+        <h2 className="eyebrow">Your time</h2>
         <div className="stats">
           <Stat label="Last 7 days" value={duration(since(7))} />
           <Stat label="Last 30 days" value={duration(since(30))} />
@@ -28,7 +37,7 @@ export function History() {
 
       {rows.length > 0 && (
         <section>
-          <h2>By activity</h2>
+          <h2 className="eyebrow">By activity</h2>
           <ul className="bars">
             {rows.map(([id, ms]) => (
               <li key={id ?? 'none'}>
@@ -42,7 +51,7 @@ export function History() {
       )}
 
       <section>
-        <h2>Sessions</h2>
+        <h2 className="eyebrow">Sessions</h2>
         <SessionList sessions={[...sessions].reverse()} />
       </section>
     </>
