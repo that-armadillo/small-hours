@@ -7,7 +7,7 @@ import { MS_PER_TILE, isSave } from './save'
 import { type Soundscape, createSoundscape } from './audio'
 import { paletteFor } from './cosmetics'
 import { Biome } from './generate'
-import { previewJourney } from './travel'
+import { previewJourney, rumour } from './travel'
 
 export function WandererScene({ session, elapsedMs, paused, immersive, hud }: SceneProps) {
   const raw = useStore((s) => s.worldSaves[session.worldId])
@@ -74,7 +74,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
 
   const frac = walking ? ((carry + elapsedMs) % MS_PER_TILE) / MS_PER_TILE : 0
   const progress = journey?.arrived ? 1 : journey?.totalSteps ? Math.min(1, (journey.stepsTaken + frac) / journey.totalSteps) : 0
-  const name = journey?.destination?.known ? journey.destination.name : 'somewhere unexplored'
+  const name = journey?.destination?.known ? journey.destination.name : journey?.destination ? rumour(journey.destination.biome) : 'somewhere unexplored'
 
   return (
     <>
