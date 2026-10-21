@@ -300,13 +300,14 @@ input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 
 .map-status .primary { flex: none; }
 .map-hint { margin: 0; text-align: center; opacity: 0.8; }
 .world-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; margin-bottom: 2.5rem; }
-.world-cards .card { margin: 0; min-height: 15rem; }
+.world-cards .card { margin: 0; min-height: 15rem; display: flex; flex-direction: column; }
 /* Each card keeps its own height, so opening a Journal section never resizes its neighbour. */
 .world-cards { align-items: start; }
 .card { background: var(--glass); border: 1px solid var(--glass-line); box-shadow: var(--shadow); border-radius: var(--card-radius); padding: var(--card-pad); }
 .card .sessions li:last-child { border-bottom: 0; }
 .card > .muted:not(h2) { margin: 0; }
-.card .customize .small { margin: 0.75rem 0 0; }
+.card .customize { flex: 1; display: flex; flex-direction: column; }
+.card .customize .small { margin: auto 0 0; padding-top: 0.75rem; }
 .card .wardrobe-summary { margin-bottom: 0; }
 @media (max-width: 480px) { .map-status { flex-wrap: wrap; } .map-status .primary { width: 100%; } }
 
