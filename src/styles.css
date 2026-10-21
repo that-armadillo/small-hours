@@ -217,7 +217,7 @@ ul.chips .chip { cursor: default; }
 .session-bar button.ghost { background: transparent; backdrop-filter: none; }
 .dialog.map-overlay { width: min(1120px, 96vw); max-width: none; padding: 1rem; }
 .map-overlay .actions { margin-top: 0.75rem; }
-.session-ui { position: relative; text-align: center; padding: 16px; max-width: 560px; }
+.session-ui { position: relative; transform: translateY(-3rem); text-align: center; padding: 16px; max-width: 560px; }
 .session-label { font-size: 1.1rem; margin: 0; }
 .timer { font-size: clamp(3.5rem, 14vw, 7rem); font-variant-numeric: tabular-nums; margin: 0.25rem 0; font-weight: 300; }
 .timer-ring { position: relative; display: grid; place-items: center; }
