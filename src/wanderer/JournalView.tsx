@@ -21,7 +21,7 @@ export function WandererJournal() {
         {s.exploredPct}% of the map uncovered · {s.found} of {s.places} places spotted · {s.reached} reached
       </p>
       <div className="journal-sections">
-        <details name="journal" open>
+        <details name="journal" open={entries.length > 0}>
           <summary>Places <span className="muted">{s.reached}</span></summary>
           {!entries.length && <p className="muted">Nothing written yet. Each place you reach will be noted here.</p>}
           <ul className="sessions">
@@ -42,7 +42,7 @@ export function WandererJournal() {
             {!have.length && <li className="muted">Each kind of place gives one keepsake the first time you reach it.</li>}
           </ul>
         </details>
-        <details name="journal">
+        <details name="journal" open={!entries.length}>
           <summary>Achievements <span className="muted">{earned}/{ACHIEVEMENTS.length}</span></summary>
           <ul className="sessions">
             {ACHIEVEMENTS.map((a) => {

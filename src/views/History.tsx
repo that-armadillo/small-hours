@@ -14,6 +14,15 @@ export function History() {
   const rows = [...byCategory].sort((a, b) => b[1] - a[1])
   const max = rows[0]?.[1] ?? 1
 
+  if (!sessions.length) {
+    return (
+      <section>
+        <h2>Your time</h2>
+        <p className="muted">No sessions yet. Finish one and your time will add up here.</p>
+      </section>
+    )
+  }
+
   return (
     <>
       <section>

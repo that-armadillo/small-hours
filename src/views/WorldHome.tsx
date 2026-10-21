@@ -23,13 +23,14 @@ export function WorldHome({ world, onStart, onBack }: Props) {
           <h2>{world.name}</h2>
           <p>{world.tagline}</p>
           <div className="banner-row">
-            <button className="primary big" disabled={blocked} onClick={onStart}>Start session</button>
+            <button className="primary big" disabled={blocked} onClick={onStart}>
+              {blocked ? world.startBlockedHint ?? 'Not ready to start yet' : 'Start session'}
+            </button>
             <ul className="banner-stats" aria-label={`Progress in ${world.name}`}>
               <li><strong>{duration(totalMs(sessions))}</strong><span>total time</span></li>
               <li><strong>{sessions.length}</strong><span>{sessions.length === 1 ? 'session' : 'sessions'}</span></li>
             </ul>
           </div>
-          {blocked && <p className="muted small">{world.startBlockedHint ?? 'Not ready to start yet.'}</p>}
         </div>
       </section>
 

@@ -37,7 +37,7 @@ export interface WorldDefinition {
   suggestedMs?: (save: unknown) => number | undefined
   /** Whether a session may begin; worlds without it always allow one. */
   canStart?: (save: unknown) => boolean
-  /** Shown when canStart is false: what to do first. */
+  /** Shown when canStart is false, as the Start button label and on the start screen: what to do first. */
   startBlockedHint?: string
   /** Where the current session is headed, for display. */
   destinationName?: (save: unknown) => string | undefined
@@ -79,7 +79,7 @@ export const worlds: WorldDefinition[] = [
     suggestedMs,
     canStart,
     destinationName,
-    startBlockedHint: 'Choose a destination on the map first.',
+    startBlockedHint: 'Choose a destination first',
     art: svg(
       <>
         <defs>
