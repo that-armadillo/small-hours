@@ -34,7 +34,7 @@ export const totalMs = (sessions: CompletedSession[]) => sessions.reduce((t, s) 
 
 export function useCategoryName() {
   const categories = useStore((s) => s.categories)
-  return (id?: string) => categories.find((c) => c.id === id)?.name ?? 'Untitled'
+  return (id?: string) => categories.find((c) => c.id === id)?.name ?? 'No activity'
 }
 
 /** Re-renders every second and immediately when the tab becomes visible again. */

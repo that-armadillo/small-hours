@@ -34,7 +34,8 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
 
   return (
     <div className="start">
-      <h2>Start a session</h2>
+      <p className="eyebrow">{world.name}</p>
+      <h2 className="start-title">Start a session</h2>
       {destination && <p>Heading to <strong>{destination}</strong></p>}
 
       <fieldset>
@@ -80,12 +81,10 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
         <p className="muted small">Planned time is a gentle guide. You can keep going or stop at any time.</p>
       </fieldset>
 
-      <p className="muted">World: <strong>{world.name}</strong></p>
-
       <div className="actions">
         <button className="text" onClick={onCancel}>Cancel</button>
         <button
-          className="primary"
+          className="primary big"
           disabled={!allowed}
           onClick={() =>
             allowed && startSession({

@@ -88,7 +88,7 @@ export function WandererCustomize() {
                         aria-checked={current.id === p.id}
                         aria-disabled={locked || undefined}
                         aria-label={locked ? `${p.name}, locked. ${hint(p)}` : p.name}
-                        onClick={() => !locked && saveWorld(WORLD_ID, { ...raw, palette: p.id })}
+                        onClick={() => (locked ? setFocused(p.id) : saveWorld(WORLD_ID, { ...raw, palette: p.id }))}
                         onMouseEnter={() => setFocused(p.id)}
                         onMouseLeave={() => setFocused(undefined)}
                         onFocus={() => setFocused(p.id)}
@@ -106,7 +106,7 @@ export function WandererCustomize() {
                     )
                   })}
                 </div>
-                <p className="muted small slot-hint" aria-live="polite">{hovered ? hint(hovered) : ' '}</p>
+                <p className="muted small slot-hint" aria-live="polite">{hovered ? hint(hovered) : 'Locked cloaks open up as you reach new kinds of land.'}</p>
               </div>
             </div>
             <div className="actions"><button className="primary" autoFocus onClick={() => dialog.current?.close()}>Done</button></div>

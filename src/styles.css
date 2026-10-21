@@ -151,7 +151,9 @@ section { margin-bottom: 2.5rem; }
 
 .start { max-width: 640px; margin: 0 auto; }
 fieldset { border: 0; padding: 0; margin: 0 0 1.5rem; }
-legend { color: var(--muted); margin-bottom: 0.5rem; }
+legend { font-size: 0.9rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.5rem; }
+.start-title { font-size: 1.6rem; color: var(--text); margin: 0 0 0.5rem; }
+.start .eyebrow { margin-bottom: 0.25rem; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
 .chip {
   border: 1px solid var(--line); border-radius: 999px; padding: 0.4rem 0.9rem;
@@ -206,13 +208,13 @@ ul.chips .chip { cursor: default; }
 }
 .is-paused .scene { filter: brightness(0.7) saturate(0.8); }
 .hud { position: absolute; top: 1rem; left: 1rem; width: min(230px, 60vw); display: flex; flex-direction: column; gap: 0.45rem; pointer-events: none; z-index: 1; text-shadow: 0 1px 6px rgb(0 0 0 / 0.5); }
-.hud-note { margin: 0; font-size: 0.82rem; color: var(--muted); }
+.hud-note { margin: 0; font-size: 0.9rem; color: var(--muted); }
 .session-bar {
   position: fixed; left: 0; right: 0; bottom: 1.25rem; display: flex; justify-content: center; flex-wrap: wrap; gap: 0.5rem; padding: 0 16px;
   transition: opacity 0.6s;
 }
 .session-bar.is-idle:not(:focus-within) { opacity: 0; }
-.session-bar button { padding: 0.4rem 1rem; font-size: 0.9rem; background: rgb(38 37 64 / 0.55); border-color: var(--glass-line); backdrop-filter: blur(12px); }
+.session-bar button { padding: 0.4rem 1rem; min-height: 44px; font-size: 0.9rem; background: rgb(38 37 64 / 0.55); border-color: var(--glass-line); backdrop-filter: blur(12px); }
 .session-bar button.primary { background: var(--accent-grad); }
 .session-bar button.sound-toggle { padding: 0.35rem 0.7rem; opacity: 0.7; }
 .session-bar button.sound-toggle[aria-pressed="true"] { opacity: 1; border-color: var(--accent); }
@@ -231,8 +233,8 @@ ul.chips .chip { cursor: default; }
 .ring-fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 1.1s linear; }
 .timer-ring.is-done .ring-fill { stroke: var(--text); opacity: 0.8; }
 @media (prefers-reduced-motion: reduce) { .ring-fill { transition: none; } }
-.meter { display: grid; grid-template-columns: 4.2rem 1fr; align-items: center; gap: 0.5rem; }
-.meter-label { font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.meter { display: grid; grid-template-columns: 5rem 1fr; align-items: center; gap: 0.5rem; }
+.meter-label { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .meter-track { height: 8px; border-radius: 3px; background: rgb(15 14 30 / 0.55); border: 1px solid rgb(255 255 255 / 0.14); overflow: hidden; }
 .meter-fill { height: 100%; background: var(--accent-grad); border-radius: 2px; transition: width 1.1s linear; }
 @media (prefers-reduced-motion: reduce) { .meter-fill { transition: none; } }
@@ -242,6 +244,8 @@ ul.chips .chip { cursor: default; }
 .summary dl { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 1.25rem; text-align: left; background: var(--glass); border: 1px solid var(--glass-line); box-shadow: var(--shadow); padding: 1.25rem; border-radius: var(--radius); }
 .summary dt { color: var(--muted); }
 .summary dd { margin: 0; }
+.summary-events { list-style: none; margin: 1rem 0 0; padding: 0; color: var(--accent); }
+.summary-events li { margin-bottom: 0.25rem; }
 
 .dialog { background: rgb(38 37 64 / 0.94); backdrop-filter: blur(16px); color: var(--text); border: 1px solid var(--glass-line); box-shadow: 0 24px 60px rgb(0 0 0 / 0.5); border-radius: 22px; max-width: 440px; padding: 1.5rem; }
 .dialog::backdrop { background: rgb(10 10 20 / 0.6); backdrop-filter: blur(3px); }
@@ -274,7 +278,7 @@ button.hold { position: relative; overflow: hidden; border-color: #a5525a; backg
 .slot { display: flex; align-items: center; gap: 0.5rem; border-radius: var(--radius); background: var(--surface-2); text-align: left; }
 .slot .swatch { width: 1.4rem; height: 1.4rem; border-radius: 6px; flex: none; border: 1px solid rgb(255 255 255 / 0.2); }
 .slot[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); font-weight: 600; }
-.slot[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; border-style: dashed; }
+.slot[aria-disabled="true"] { opacity: 0.75; cursor: not-allowed; border-style: dashed; }
 .slot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .slot-hint { min-height: 1.4em; margin: 0.6rem 0 0; }
 @media (max-width: 480px) { .wardrobe-grid { grid-template-columns: 1fr; justify-items: center; } .slots { width: 100%; } }
