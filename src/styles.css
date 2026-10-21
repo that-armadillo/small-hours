@@ -220,6 +220,15 @@ ul.chips .chip { cursor: default; }
 .session-ui { position: relative; text-align: center; padding: 16px; max-width: 560px; }
 .session-label { font-size: 1.1rem; margin: 0; }
 .timer { font-size: clamp(3.5rem, 14vw, 7rem); font-variant-numeric: tabular-nums; margin: 0.25rem 0; font-weight: 300; }
+.timer-ring { position: relative; display: grid; place-items: center; }
+.timer-ring.has-ring { width: clamp(15rem, 60vw, 21rem); aspect-ratio: 1; margin: 0 auto; }
+.timer-ring .timer { font-size: clamp(3rem, 11vw, 5.25rem); margin: 0; }
+.ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 3; }
+.ring-track { stroke: rgb(255 255 255 / 0.12); }
+.ring-fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 1.1s linear; }
+.timer-ring.is-done .ring-fill { stroke: var(--text); opacity: 0.8; }
+@media (prefers-reduced-motion: reduce) { .ring-fill { transition: none; } }
 .meter { display: grid; grid-template-columns: 4.2rem 1fr; align-items: center; gap: 0.5rem; }
 .meter-label { font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .meter-track { height: 8px; border-radius: 3px; background: rgb(15 14 30 / 0.55); border: 1px solid rgb(255 255 255 / 0.14); overflow: hidden; }
