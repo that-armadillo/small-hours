@@ -301,8 +301,8 @@ input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 
 .map-hint { margin: 0; text-align: center; opacity: 0.8; }
 .world-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; margin-bottom: 2.5rem; }
 .world-cards .card { margin: 0; }
-/* Cards match heights at rest; an expanded Keepsakes or Achievements section must not stretch its neighbour. */
-.world-cards:has(.journal-sections details:not(:first-of-type)[open]) { align-items: start; }
+/* Each card keeps its own height, so opening a Journal section never resizes its neighbour. */
+.world-cards { align-items: start; }
 .card { background: var(--glass); border: 1px solid var(--glass-line); box-shadow: var(--shadow); border-radius: var(--card-radius); padding: var(--card-pad); }
 .card .sessions li:last-child { border-bottom: 0; }
 .card > .muted:not(h2) { margin: 0; }
