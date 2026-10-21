@@ -1,6 +1,7 @@
 import { duration } from '../components'
 import { useStore } from '../store'
 import { newestFirst } from './journal'
+import { ACHIEVEMENTS, KEEPSAKES, collected, statsFor } from './rewards'
 import { isSave } from './save'
 
 const WORLD_ID = 'wanderer'
@@ -10,8 +11,28 @@ export function WandererJournal() {
   const raw = useStore((s) => s.worldSaves[WORLD_ID])
   if (raw !== undefined && !isSave(raw)) return <p className="muted">This world's save couldn't be read.</p>
   const entries = newestFirst(isSave(raw) ? raw.journal : undefined)
-  if (!entries.length) return <p className="muted">Nothing written yet. Each place you reach will be noted here.</p>
+  if (!isSave(raw)) return <p className="muted">Nothing written yet. Each place you reach will be noted here.</p>
+  const s = statsFor(raw)
+  const have = collected(raw.journal)
   return (
+    <>
+    <p className="muted">
+      {s.exploredPct}% of the map uncovered · {s.found} of {s.places} places spotted · {s.reached} reached
+    </p>
+    <h3 className="eyebrow">Keepsakes {s.keepsakes}/{s.keepsakeKinds}</h3>
+    <ul className="sessions">
+      {have.map((t) => <li key={t}><span>{KEEPSAKES[t]}</span><span className="muted">{t.replace('-', ' ')}</span></li>)}
+      {!have.length && <li className="muted">Each kind of place gives one keepsake the first time you reach it.</li>}
+    </ul>
+    <h3 className="eyebrow">Achievements</h3>
+    <ul className="sessions">
+      {ACHIEVEMENTS.map((a) => {
+        const got = a.earned(s)
+        return <li key={a.id} className={got ? undefined : 'muted'}><span>{got ? a.name : '???'}</span><span className="muted">{a.hint}</span></li>
+      })}
+    </ul>
+    <h3 className="eyebrow">Places</h3>
+    {!entries.length && <p className="muted">Nothing written yet. Each place you reach will be noted here.</p>}
     <ul className="sessions">
       {entries.map((e) => (
         <li key={e.poiId}>
@@ -22,5 +43,6 @@ export function WandererJournal() {
         </li>
       ))}
     </ul>
+    </>
   )
 }

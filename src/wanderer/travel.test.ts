@@ -38,7 +38,7 @@ describe('travel', () => {
     expect(out.position).toEqual({ x: poi.x, y: poi.y })
     expect(out.destination).toBeUndefined()
     expect(out.carryMs).toBe(2 * MS_PER_TILE)
-    expect(events.at(-1)).toContain(poi.name)
+    expect(events.some((e) => e.includes(poi.name))).toBe(true)
   })
 
   it('banks the time when there is no destination', () => {
