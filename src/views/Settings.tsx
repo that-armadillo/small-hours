@@ -1,5 +1,6 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { AddCategory } from '../components'
+import { exportFilename, exportSave, parseSave, type SaveData } from '../saveFile'
 import { useStore } from '../store'
 
 const HOLD_MS = 3000
@@ -113,6 +114,7 @@ export function Settings() {
 
       <section>
         <h2 className="eyebrow">Data</h2>
+        <SaveFile />
         <button className="danger" onClick={() => setConfirming(true)}>Reset all progress…</button>
         {confirming && <ResetDialog onClose={() => setConfirming(false)} />}
       </section>
@@ -177,6 +179,63 @@ function ResetDialog({ onClose }: { onClose: () => void }) {
           </div>
         </>
       )}
+    </dialog>
+  )
+}
+
+function SaveFile() {
+  const [pending, setPending] = useState<SaveData>()
+  const [error, setError] = useState<string>()
+  const input = useRef<HTMLInputElement>(null)
+
+  const download = () => {
+    const now = Date.now()
+    const { categories, sessions, worldSaves, sound } = useStore.getState()
+    const url = URL.createObjectURL(new Blob([exportSave({ categories, sessions, worldSaves, sound }, now)], { type: 'application/json' }))
+    const a = Object.assign(document.createElement('a'), { href: url, download: exportFilename(now) })
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const choose = async (file?: File) => {
+    if (!file) return
+    const result = parseSave(await file.text())
+    if ('error' in result) return setError(result.error)
+    setError(undefined)
+    setPending(result.data)
+  }
+
+  return (
+    <>
+      <p className="muted small">Keep a copy of your sessions, categories and maps, or move them to another device. A session in progress isn't included.</p>
+      <div className="actions">
+        <button onClick={download}>Export save</button>
+        <button onClick={() => input.current?.click()}>Import save…</button>
+        <input ref={input} type="file" accept="application/json,.json" hidden onChange={(e) => { choose(e.target.files?.[0]); e.target.value = '' }} />
+      </div>
+      <p className="muted small" role="status">{error}</p>
+      {pending && <ImportDialog data={pending} onClose={() => setPending(undefined)} />}
+    </>
+  )
+}
+
+function ImportDialog({ data, onClose }: { data: SaveData; onClose: () => void }) {
+  const importSave = useStore((s) => s.importSave)
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (!ref.current?.open) ref.current?.showModal()
+  }, [])
+  return (
+    <dialog ref={ref} className="dialog" aria-labelledby="import-title" onClose={onClose}>
+      <h2 id="import-title">Replace your progress with this save?</h2>
+      <p>
+        The file has {data.sessions.length} {data.sessions.length === 1 ? 'session' : 'sessions'} and {data.categories.length} {data.categories.length === 1 ? 'category' : 'categories'}.
+        Importing replaces everything on this device, including any session in progress. Export first if you want a copy.
+      </p>
+      <div className="actions">
+        <button autoFocus onClick={onClose}>Cancel</button>
+        <button className="primary" onClick={() => { importSave(data); onClose() }}>Replace</button>
+      </div>
     </dialog>
   )
 }
