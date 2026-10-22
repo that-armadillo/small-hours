@@ -7,7 +7,7 @@ Product spec: `small-hours-project-brief.md` (kept outside the repo). This file 
 ```
 src/
   session/engine.ts   Session engine: pure, timestamp-based time accounting (+ engine.test.ts)
-  store.ts            App state + persistence (Zustand `persist` → localStorage, schema version 2, `migrate.ts`)
+  store.ts            App state + persistence (Zustand `persist` → localStorage, schema version 3, `migrate.ts`; `prefs.ts` holds the settings shape)
   worlds.tsx          World registry (name, art, optional Panel). Shared code only knows worlds through this list
   wanderer/           Wanderer: generate.ts (seeded region, pure + tested), save.ts (progress), Panel.tsx (interactive map), mapRender.ts (canvas art), viewport.ts (pan/zoom maths), travel.ts (credit + live journey preview), Scene.tsx + pixiScene.ts (session scene)
   components.tsx      Shared UI bits and formatting helpers
@@ -20,7 +20,7 @@ src/
 - **Time is segments of timestamps.** A session is a list of `{start, end?}` segments. Credited time is the sum of those segments, never a count of frames or intervals. Pausing closes a segment and resuming opens a new one, so background tabs, throttling and sleep can't skew it.
 - **Unattended gaps are confirmed, not assumed.** While a session is open, a 15 s heartbeat (also sent on `pagehide`) records `lastSeenAt`. If a running session hasn't been seen for over 5 minutes (after a browser close, discarded tab or device sleep), the app asks how much time to count. The default is the time up to `lastSeenAt`, capped at what actually elapsed. A plain refresh is never stale.
 - **Idempotent finish.** A completed session is keyed by the active session's id, so finishing twice can't double-credit. A `storage` listener rehydrates state from other tabs, so a stale tab can't resurrect a finished session.
-- **Persistence.** For now everything lives in one localStorage blob with `version: 1`. Add a `migrate` function when the schema changes. Terrain is regenerated from its seed, so world saves stay small (~4 KB). Move to IndexedDB (Dexie) only if regions multiply or saves grow.
+- **Persistence.** For now everything lives in one localStorage blob with a schema version (see `migrate.ts`; v3 added `prefs`). Terrain is regenerated from its seed, so world saves stay small (~4 KB). Move to IndexedDB (Dexie) only if regions multiply or saves grow.
 - **Worlds are pluggable.** Sessions record a `worldId`. The Phase 2 world contract will be `onCredit(worldState, creditedMs) → { worldState, events }`, called once per finished session. Each world handles its own progress, and the session engine never imports world code.
 - **Worlds own their saves.** The store keeps an opaque `worldSaves[worldId]`; each world validates its own shape (`isSave`) and never gets overwritten when unreadable.
 - **Wanderer terrain is never stored.** `generateRegion(seed)` rebuilds a 64×64 region deterministically (value noise → water/grass/forest/hills; start in the largest landmass; 10 reachable, spaced places of 15 kinds). Only seed, version, position and the explored mask are saved. Before the v1.0 launch generation output may change freely (no saves exist to protect); from launch on, changing it requires a new `GEN_VERSION`.
@@ -49,10 +49,10 @@ src/
   - [x] Expedition summaries
   - [x] Character cosmetics
   - [x] Map and exploration statistics
-- [ ] Phase 5: Quality and longevity (deliverables: additional generated regions, expanded content templates, more varied points of interest, save migrations, background-session recovery, performance, accessibility, optional YouTube integration, save import/export, more complete settings. Acceptance: reliable across long sessions, refreshes, world expansion and repeated use)
+- [ ] Phase 5: Quality and longevity (deliverables: additional generated regions, expanded content templates, more varied points of interest, save migrations, background-session recovery, performance, accessibility, optional YouTube integration, save import/export, more complete settings (done: motion override and Start defaults in `prefs`). Acceptance: reliable across long sessions, refreshes, world expansion and repeated use)
   - [ ] Additional generated regions, richer content templates and points of interest
   - [ ] Save migrations (done: store `migrate` scaffold; next: real steps as shapes change)
   - [ ] Background-session recovery, performance, accessibility pass
-  - [ ] Save import/export (done: Settings > Data, replace-on-import via `src/saveFile.ts`, excludes the session in progress), more complete settings, optional YouTube integration
+  - [ ] Save import/export (done: Settings > Data, replace-on-import via `src/saveFile.ts`, excludes the session in progress), more complete settings (done: Reduce motion follow/reduce/full via `src/motion.ts` and `<html data-reduce-motion>`; default activity and duration for the Start screen; all in `prefs`, exported with the save), optional YouTube integration
 - **Rewards are derived, never stored.** `rewards.ts` computes spotted places (explored mask), keepsakes (one per place kind, from the journal), achievements and stats from the save, so nothing needs a migration and nothing can be granted twice. `travel` appends `rewardEvents(before, after)` to its events, which the session summary already shows. Achievements are milestones only: no streaks, no penalties.
 - Audio (Phase 3 leftover) is done: see Decisions.

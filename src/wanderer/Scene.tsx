@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { Bar } from '../components'
+import { reducedMotion } from '../motion'
 import { useStore } from '../store'
 import type { SceneProps } from '../worlds'
 import type { Scene, SceneState } from './pixiScene'
@@ -25,7 +26,9 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
     arrived: !!journey?.arrived,
     landmark: journey?.destination?.type,
     palette: save && paletteFor(save).id,
+    reduced: reducedMotion(),
   }
+  useStore((s) => s.prefs.motion) // re-render when the setting changes
 
   const sound = useStore((s) => s.sound)
   const soundscape = useRef<Soundscape>(undefined)
