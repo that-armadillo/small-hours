@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware'
 import { STORE_VERSION, migrate } from './migrate'
 import * as engine from './session/engine'
 import type { ActiveSession, CompletedSession, StartOptions } from './session/engine'
+import type { SaveData } from './saveFile'
 import { startAllowed, worlds } from './worlds'
 
 export interface ActivityCategory {
@@ -33,6 +34,7 @@ interface Actions {
   finish(): CompletedSession | undefined
   moveCategory(id: string, toIndex: number): void
   resetAll(): void
+  importSave(data: SaveData): void
   saveWorld(id: string, save: unknown): void
   setSound(on: boolean): void
   addCategory(name: string): string
@@ -81,6 +83,7 @@ export const useStore = create<Data & Actions>()(
             return { categories: list }
           }),
         resetAll: () => set({ categories: defaultCategories, sessions: [], active: undefined, worldSaves: {} }),
+        importSave: (data) => set({ ...data, active: undefined }),
         saveWorld: (id, save) => set((s) => ({ worldSaves: { ...s.worldSaves, [id]: save } })),
         setSound: (sound) => set({ sound }),
         addCategory: (name) => {

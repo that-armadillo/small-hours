@@ -53,6 +53,6 @@ src/
   - [ ] Additional generated regions, richer content templates and points of interest
   - [ ] Save migrations (done: store `migrate` scaffold; next: real steps as shapes change)
   - [ ] Background-session recovery, performance, accessibility pass
-  - [ ] Save import/export, more complete settings, optional YouTube integration
+  - [ ] Save import/export (done: Settings > Data, replace-on-import via `src/saveFile.ts`, excludes the session in progress), more complete settings, optional YouTube integration
 - **Rewards are derived, never stored.** `rewards.ts` computes spotted places (explored mask), keepsakes (one per place kind, from the journal), achievements and stats from the save, so nothing needs a migration and nothing can be granted twice. `travel` appends `rewardEvents(before, after)` to its events, which the session summary already shows. Achievements are milestones only: no streaks, no penalties.
 - Audio (Phase 3 leftover) is done: see Decisions.
