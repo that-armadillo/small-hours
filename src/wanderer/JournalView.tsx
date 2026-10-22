@@ -44,7 +44,7 @@ export function WandererJournal() {
         </details>
         <details name="journal" open={!entries.length}>
           <summary>Achievements <span className="muted">{earned}/{ACHIEVEMENTS.length}</span></summary>
-          <ul className="sessions">
+          <ul className="sessions achievements">
             {ACHIEVEMENTS.map((a) => {
               const got = a.earned(s)
               return <li key={a.id} className={got ? undefined : 'muted'}><span>{got ? a.name : '???'}</span><span className="muted">{a.hint}</span></li>
