@@ -9,6 +9,8 @@ interface Props {
   onFinished: (s: CompletedSession, events: string[]) => void
 }
 
+const ANNOUNCE_MS = 5 * 60_000
+
 export function ActiveSessionView({ active, onFinished }: Props) {
   const { pause, resume, touch, finish } = useStore.getState()
   const categoryName = useCategoryName()
@@ -24,6 +26,7 @@ export function ActiveSessionView({ active, onFinished }: Props) {
   const paused = isPaused(active)
   const elapsed = creditedMs(active, now)
   const planned = active.plannedMs
+  const milestone = Math.floor(elapsed / ANNOUNCE_MS)
   const reached = planned !== undefined && elapsed >= planned
   const end = () => {
     const done = finish()
@@ -37,10 +40,14 @@ export function ActiveSessionView({ active, onFinished }: Props) {
       if (a && !isStale(a, Date.now())) touch()
     }
     const id = setInterval(beat, 15_000)
+    // Browsers throttle timers in hidden tabs, so record the last moment the tab was seen when it hides.
+    const onVisibility = () => document.visibilityState === 'hidden' && beat()
     window.addEventListener('pagehide', beat)
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
       clearInterval(id)
       window.removeEventListener('pagehide', beat)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [touch])
 
@@ -71,6 +78,8 @@ export function ActiveSessionView({ active, onFinished }: Props) {
           {planned !== undefined && <ProgressRing fraction={elapsed / planned} />}
           <p className="timer" role="timer" aria-label={`Elapsed ${duration(elapsed)}`}>{clock(elapsed)}</p>
         </div>
+        {/* The timer itself stays silent; screen readers hear progress every five minutes instead of every second. */}
+        <p className="sr-only" aria-live="polite">{milestone ? `${duration(milestone * ANNOUNCE_MS)} elapsed` : ''}</p>
         <p className="muted" aria-live="polite">
           {paused ? 'Resting. Take all the time you need.' : reached ? `Your planned ${duration(planned)} is complete. Keep going as long as you like.` : ''}
         </p>
