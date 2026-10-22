@@ -174,7 +174,11 @@ function ResetDialog({ onClose }: { onClose: () => void }) {
               onContextMenu={(e) => e.preventDefault()}
             >
               <span className="hold-fill" aria-hidden="true" />
-              <span className="hold-label">{holding ? 'Keep holding…' : 'Hold to erase everything'}</span>
+              {/* Both labels share one grid cell so the button keeps its width and the finger never ends up outside it. */}
+              <span className="hold-label">
+                <span className={holding ? 'off' : undefined}>Hold to erase everything</span>
+                <span className={holding ? undefined : 'off'}>Keep holding…</span>
+              </span>
             </button>
           </div>
         </>

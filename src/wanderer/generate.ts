@@ -7,7 +7,10 @@ export const SIZE = 64
 export const Biome = { Water: 0, Grass: 1, Forest: 2, Hills: 3 } as const
 export type Biome = (typeof Biome)[keyof typeof Biome]
 
-export type PoiType = 'watchtower' | 'ruins' | 'village' | 'campsite' | 'clearing' | 'shrine' | 'ancient-tree' | 'cave' | 'overlook'
+export type PoiType =
+  | 'watchtower' | 'ruins' | 'village' | 'campsite' | 'windmill' | 'orchard'
+  | 'clearing' | 'shrine' | 'ancient-tree' | 'hermitage' | 'pond'
+  | 'cave' | 'overlook' | 'standing-stones' | 'hot-spring'
 
 export interface PointOfInterest {
   id: string
@@ -89,14 +92,15 @@ export function distances(r: Region, from: Point): Int32Array {
 }
 
 const POI_TYPES: Record<Exclude<Biome, 0>, PoiType[]> = {
-  [Biome.Grass]: ['ruins', 'village', 'campsite', 'watchtower'],
-  [Biome.Forest]: ['clearing', 'shrine', 'ancient-tree'],
-  [Biome.Hills]: ['cave', 'overlook', 'watchtower'],
+  [Biome.Grass]: ['ruins', 'village', 'campsite', 'watchtower', 'windmill', 'orchard'],
+  [Biome.Forest]: ['clearing', 'shrine', 'ancient-tree', 'hermitage', 'pond'],
+  [Biome.Hills]: ['cave', 'overlook', 'watchtower', 'standing-stones', 'hot-spring'],
 }
 
 const NOUNS: Record<PoiType, string> = {
-  watchtower: 'Watchtower', ruins: 'Ruins', village: 'Village', campsite: 'Campsite', clearing: 'Clearing',
-  shrine: 'Shrine', 'ancient-tree': 'Elder Tree', cave: 'Cave', overlook: 'Overlook',
+  watchtower: 'Watchtower', ruins: 'Ruins', village: 'Village', campsite: 'Campsite', windmill: 'Windmill', orchard: 'Orchard',
+  clearing: 'Clearing', shrine: 'Shrine', 'ancient-tree': 'Elder Tree', hermitage: 'Hermitage', pond: 'Pond',
+  cave: 'Cave', overlook: 'Overlook', 'standing-stones': 'Standing Stones', 'hot-spring': 'Hot Spring',
 }
 
 const ADJECTIVES = ['Old', 'Mossy', 'Quiet', 'Hollow', 'Amber', 'Windswept', 'Forgotten', 'Willow', 'Silver', 'Lantern', 'Sleepy', 'Fernlit']

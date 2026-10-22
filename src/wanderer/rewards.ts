@@ -13,11 +13,17 @@ export const KEEPSAKES: Record<PoiType, string> = {
   ruins: 'Carved stone',
   village: 'Loaf of bread',
   campsite: 'Tin cup',
+  windmill: 'Sack of flour',
+  orchard: 'Red apple',
   clearing: 'Wild flower',
   shrine: 'Paper charm',
   'ancient-tree': 'Old acorn',
+  hermitage: 'Candle stub',
+  pond: 'Smooth pebble',
   cave: 'Glittering crystal',
   overlook: 'Folded map',
+  'standing-stones': 'Rune chip',
+  'hot-spring': 'Warm towel',
 }
 
 export interface Stats {
