@@ -332,3 +332,12 @@ button.text.back { margin: 0 0 0.75rem -0.5rem; }
 .journal-sections details[open] > summary { padding-bottom: 0.35rem; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* Settings cards: categories span the row, Sound and Data sit side by side. Content is left-aligned like the other cards. */
+.settings-cards { display: grid; grid-template-columns: repeat(2, 1fr); align-items: start; gap: 1rem; margin-bottom: 2.5rem; }
+.settings-cards .card { margin: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.settings-cards .card.wide { grid-column: 1 / -1; }
+.settings-cards .card > * { margin-top: 0; margin-bottom: 0; }
+.settings-cards .card > button { align-self: flex-start; }
+.settings-cards .actions { justify-content: flex-start; }
+@media (max-width: 640px) { .settings-cards { grid-template-columns: 1fr; } }

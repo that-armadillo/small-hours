@@ -49,8 +49,8 @@ export function Settings() {
     showLine ? (drag.slot === i ? 'drop-before' : drag.slot === categories.length && i === categories.length - 1 ? 'drop-after' : '') : ''
 
   return (
-    <>
-      <section>
+    <div className="settings-cards">
+      <section className="card wide">
         <div className="section-head">
           <h2 className="eyebrow">Activity categories</h2>
           <button className="text" aria-pressed={editing} onClick={() => setEditing(!editing)}>
@@ -104,7 +104,7 @@ export function Settings() {
         )}
       </section>
 
-      <section>
+      <section className="card">
         <h2 className="eyebrow">Sound</h2>
         <label>
           <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} /> Quiet sounds in the journey scene
@@ -112,13 +112,13 @@ export function Settings() {
         <p className="muted small">Soft wind, footsteps and a chime on arrival. Off by default; it never changes your progress.</p>
       </section>
 
-      <section>
+      <section className="card">
         <h2 className="eyebrow">Data</h2>
         <SaveFile />
         <button className="danger" onClick={() => setConfirming(true)}>Reset all progress…</button>
         {confirming && <ResetDialog onClose={() => setConfirming(false)} />}
       </section>
-    </>
+    </div>
   )
 }
 
@@ -213,7 +213,7 @@ function SaveFile() {
         <button onClick={() => input.current?.click()}>Import save…</button>
         <input ref={input} type="file" accept="application/json,.json" hidden onChange={(e) => { choose(e.target.files?.[0]); e.target.value = '' }} />
       </div>
-      <p className="muted small" role="status">{error}</p>
+      {error && <p className="muted small" role="alert">{error}</p>}
       {pending && <ImportDialog data={pending} onClose={() => setPending(undefined)} />}
     </>
   )
