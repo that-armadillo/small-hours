@@ -256,6 +256,29 @@ function buildLandmark(type: PoiType) {
       r(-30, -6, 60, 6, 0x8a7d6b); r(-30, -22, 3, 16, 0x5a3e2b); r(27, -22, 3, 16, 0x5a3e2b)
       r(-30, -22, 60, 2, 0x5a3e2b); r(-6, -34, 2, 28, 0x5a3e2b); r(-4, -34, 14, 7, 0xc9a070)
       break
+    case 'windmill':
+      r(-10, -26, 20, 26, 0x8a6a4c); g.poly([-13, -26, 0, -40, 13, -26]).fill(0xb0413e); r(-3, -12, 6, 12, DARK)
+      g.poly([-3, -31, -27, -55, -23, -58, 0, -34]).fill(0xe8dcc0); g.poly([3, -29, 27, -5, 23, -2, 0, -26]).fill(0xe8dcc0)
+      g.poly([3, -31, 27, -55, 23, -58, 0, -34]).fill(0xd6c8a6); g.poly([-3, -29, -27, -5, -23, -2, 0, -26]).fill(0xd6c8a6)
+      break
+    case 'orchard':
+      for (const x of [-26, 0, 26]) { r(x - 1, -10, 3, 10, 0x5a3e2b); r(x - 9, -28, 18, 18, 0x3f6b3c); r(x - 5, -20, 3, 3, 0xd0453e); r(x + 2, -24, 3, 3, 0xd0453e) }
+      break
+    case 'hermitage':
+      r(-14, -20, 28, 20, 0x6a4e38); g.poly([-18, -20, 0, -34, 18, -20]).fill(0x3f5a3a); r(-3, -12, 6, 12, DARK)
+      r(6, -16, 5, 5, LIT); r(8, -38, 4, 10, STONE)
+      break
+    case 'pond':
+      r(-30, -3, 60, 3, 0x3b5f86); r(-22, -6, 44, 3, 0x4a78a6); r(8, -7, 7, 2, 0x6fae6a)
+      for (const x of [-26, -21, 24]) r(x, -15, 1, 12, 0x3f6b3c)
+      break
+    case 'standing-stones':
+      r(-24, -30, 8, 30, STONE); r(-4, -40, 9, 40, STONE); r(16, -26, 8, 26, STONE); r(-1, -28, 2, 9, 0x8ad0e0)
+      break
+    case 'hot-spring':
+      r(-30, -4, 60, 4, 0x6a6258); r(-24, -7, 48, 4, 0x7ac0c8)
+      for (const [x, h] of [[-12, 8], [-4, 12], [6, 9]]) r(x, -7 - h - 6, 3, h, 0xe8e4f0)
+      break
   }
   return g
 }
@@ -310,7 +333,10 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   root.addChildAt(clouds, aboveLayers)
   root.addChildAt(mist, aboveLayers)
 
-  const landmarks = (['watchtower', 'ruins', 'village', 'campsite', 'clearing', 'shrine', 'ancient-tree', 'cave', 'overlook'] as PoiType[]).map((type) => {
+  const landmarks = ([
+    'watchtower', 'ruins', 'village', 'campsite', 'windmill', 'orchard', 'clearing', 'shrine', 'ancient-tree',
+    'hermitage', 'pond', 'cave', 'overlook', 'standing-stones', 'hot-spring',
+  ] as PoiType[]).map((type) => {
     const g = buildLandmark(type)
     g.y = GROUND + 4
     g.alpha = 0

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Biome, SIZE, distances, generateRegion, tileIndex, walkable } from './generate'
+import { KEEPSAKES } from './rewards'
 
 describe('region generation', () => {
   it('is deterministic for a seed', () => {
@@ -30,6 +31,12 @@ describe('region generation', () => {
 
   it('never strands the traveler on a small island', () => {
     for (let s = 1; s <= 100; s++) expect(generateRegion(s * 7919).pois.length).toBe(10)
+  })
+
+  it('uses every kind of place across seeds', () => {
+    const kinds = new Set<string>()
+    for (let s = 1; s <= 200; s++) for (const p of generateRegion(s * 7919).pois) kinds.add(p.type)
+    expect(kinds.size).toBe(Object.keys(KEEPSAKES).length)
   })
 
   it('has a mix of biomes', () => {
