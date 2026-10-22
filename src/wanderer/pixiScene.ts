@@ -16,6 +16,8 @@ export interface SceneState {
   landmark?: PoiType
   /** Cosmetic traveler palette id. */
   palette?: string
+  /** Hold still: no walking, no drifting, no flicker. */
+  reduced?: boolean
 }
 export interface Scene {
   set(state: SceneState): void
@@ -298,7 +300,6 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   host.appendChild(canvas)
   requestAnimationFrame(() => (canvas.style.opacity = '1'))
 
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   const root = new Container()
   app.stage.addChild(root)
 
@@ -389,7 +390,7 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     const dt = deltaMS / 1000
     const ease = Math.min(1, dt * 2)
     t += dt
-    speed += ((reduced.matches ? 0 : SPEED[state.mode]) - speed) * ease
+    speed += ((state.reduced ? 0 : SPEED[state.mode]) - speed) * ease
     offset += speed * dt
     const want = BIOMES[state.biome] ? state.biome : Biome.Grass
     for (const s of sets) {
@@ -407,7 +408,7 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     const camping = resting && performance.now() - restSince > CAMP_AFTER_MS
     camp += ((camping ? 1 : 0) - camp) * Math.min(1, dt * (camping ? 0.8 : 4)) // pack up quickly, settle in slowly
     tent.alpha = camp
-    const moving = !reduced.matches && !resting
+    const moving = !state.reduced && !resting
     if (state.arrived && !wasArrived) cheerUntil = t + 2.5
     wasArrived = state.arrived
     const stepping = moving && speed > 4
@@ -432,7 +433,7 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     overlay.tint = mix(0xff8a50, 0x0a1030, dark)
     overlay.alpha = 0.55 * dark + 0.2 * (1 - Math.abs(2 * light - 1)) + 0.1 * cloud + 0.12 * rainAmt
     // Fire glows brighter as it gets darker; it flickers unless motion is reduced.
-    const flick = reduced.matches ? 1 : 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3)
+    const flick = state.reduced ? 1 : 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3)
     flame.visible = camp > 0.05
     flame.alpha = camp
     flame.scale.y = flick

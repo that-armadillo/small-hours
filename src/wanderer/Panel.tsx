@@ -4,6 +4,7 @@ import { useStore } from '../store'
 import { paletteFor } from './cosmetics'
 import { Biome, distances, tileIndex } from './generate'
 import { TILE, WORLD, drawOverlay, drawTerrain } from './mapRender'
+import { reducedMotion } from '../motion'
 import { exploredPercent } from './rewards'
 import { MS_PER_TILE, type WandererSave, isSave, newSave, regionFor } from './save'
 import { canStart, destinationName, rumour, routeFrom, travel } from './travel'
@@ -150,7 +151,7 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
   const glide = (to: View) => {
     cancelAnimationFrame(raf.current)
     const from = viewRef.current
-    if (!from || matchMedia('(prefers-reduced-motion: reduce)').matches) return setView(to)
+    if (!from || reducedMotion()) return setView(to)
     const t0 = performance.now()
     const step = (t: number) => {
       const p = Math.min(1, (t - t0) / GLIDE_MS)

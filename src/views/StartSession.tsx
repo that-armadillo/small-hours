@@ -1,20 +1,22 @@
 import { useState } from 'react'
 import { AddCategory } from '../components'
+import { PRESETS } from '../prefs'
 import { useStore } from '../store'
 import { type WorldDefinition, startAllowed } from '../worlds'
-
-const PRESETS = [10, 15, 25, 45, 60]
 
 export function StartSession({ world, onCancel }: { world: WorldDefinition; onCancel: () => void }) {
   const categories = useStore((s) => s.categories)
   const startSession = useStore((s) => s.startSession)
-  const [categoryId, setCategoryId] = useState<string>()
+  const prefs = useStore((s) => s.prefs)
+  const [categoryId, setCategoryId] = useState(() => categories.find((c) => c.id === prefs.categoryId)?.id)
   const [description, setDescription] = useState('')
   const save = useStore((s) => s.worldSaves[world.id])
   const goalMs = world.suggestedMs?.(save)
   const allowed = startAllowed(world, save)
   const destination = world.destinationName?.(save)
-  const [duration, setDuration] = useState<number | 'open' | 'custom' | 'goal'>(goalMs !== undefined ? 'goal' : 'open')
+  const [duration, setDuration] = useState<number | 'open' | 'custom' | 'goal'>(
+    prefs.duration === 'goal' ? (goalMs !== undefined ? 'goal' : 'open') : prefs.duration,
+  )
   const [customMin, setCustomMin] = useState(30)
 
   const minutes =

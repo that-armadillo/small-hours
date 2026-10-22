@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STORE_VERSION, migrate } from './migrate'
+import { DEFAULT_PREFS } from './prefs'
 
 const v1 = {
   categories: [{ id: 'focus', name: 'Focus' }],
@@ -10,12 +11,24 @@ const v1 = {
 
 describe('migrate', () => {
   it('carries a v1 blob to the current version without losing data', () => {
-    expect(STORE_VERSION).toBe(2)
-    expect(migrate(v1, 1)).toEqual(v1)
+    expect(STORE_VERSION).toBe(3)
+    expect(migrate(v1, 1)).toEqual({ ...v1, prefs: DEFAULT_PREFS })
+  })
+
+  it('adds default prefs to a v2 blob and keeps valid ones', () => {
+    expect(migrate(v1, 2)).toEqual({ ...v1, prefs: DEFAULT_PREFS })
+    const chosen = { ...v1, prefs: { motion: 'reduce', categoryId: 'focus', duration: 25 } }
+    expect(migrate(chosen, 2)).toEqual(chosen)
+  })
+
+  it('repairs bad prefs field by field', () => {
+    const bad = { ...v1, prefs: { motion: 'sideways', categoryId: 7, duration: 12 } }
+    expect(migrate(bad, 2)).toEqual({ ...v1, prefs: DEFAULT_PREFS })
   })
 
   it('leaves a current-version blob untouched', () => {
-    expect(migrate(v1, STORE_VERSION)).toEqual(v1)
+    const current = { ...v1, prefs: DEFAULT_PREFS }
+    expect(migrate(current, STORE_VERSION)).toEqual(current)
   })
 
   it('passes unreadable input through instead of throwing', () => {

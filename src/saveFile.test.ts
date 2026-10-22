@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STORE_VERSION } from './migrate'
+import { DEFAULT_PREFS } from './prefs'
 import { exportFilename, exportSave, parseSave } from './saveFile'
 
 const data = {
@@ -7,11 +8,18 @@ const data = {
   sessions: [{ id: 's1', worldId: 'wanderer', startedAt: 1, endedAt: 2, creditedMs: 60_000 }],
   worldSaves: { wanderer: { seed: 1, anything: 'opaque' } },
   sound: true,
+  prefs: { motion: 'reduce' as const, categoryId: 'focus', duration: 25 as const },
 }
 
 describe('save file', () => {
   it('round-trips through export and parse', () => {
     expect(parseSave(exportSave(data, 0))).toEqual({ data })
+  })
+
+  it('falls back to default prefs for an older file without them', () => {
+    const { prefs: _prefs, ...old } = data
+    const text = JSON.stringify({ app: 'small-hours', version: 2, data: old })
+    expect(parseSave(text)).toEqual({ data: { ...old, prefs: DEFAULT_PREFS } })
   })
 
   it('leaves out a session in progress', () => {

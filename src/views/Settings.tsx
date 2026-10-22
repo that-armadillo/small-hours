@@ -1,5 +1,6 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { AddCategory } from '../components'
+import { PRESETS } from '../prefs'
 import { exportFilename, exportSave, parseSave, type SaveData } from '../saveFile'
 import { useStore } from '../store'
 
@@ -11,6 +12,8 @@ export function Settings() {
   const moveCategory = useStore((s) => s.moveCategory)
   const sound = useStore((s) => s.sound)
   const setSound = useStore((s) => s.setSound)
+  const prefs = useStore((s) => s.prefs)
+  const setPrefs = useStore((s) => s.setPrefs)
   const [confirming, setConfirming] = useState(false)
   const [editing, setEditing] = useState(false)
   const listRef = useRef<HTMLUListElement>(null)
@@ -104,12 +107,55 @@ export function Settings() {
         )}
       </section>
 
+      <section className="card wide">
+        <h2 className="eyebrow">Starting a session</h2>
+        <fieldset>
+          <legend>Activity</legend>
+          <div className="chips">
+            {[{ id: undefined, name: 'None' }, ...categories].map((c) => (
+              <label key={c.id ?? 'none'} className="chip">
+                <input type="radio" name="pref-category" checked={prefs.categoryId === c.id} onChange={() => setPrefs({ categoryId: c.id })} />
+                {c.name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Duration</legend>
+          <div className="chips">
+            {(['goal', 'open', ...PRESETS] as const).map((d) => (
+              <label key={d} className="chip">
+                <input type="radio" name="pref-duration" checked={prefs.duration === d} onChange={() => setPrefs({ duration: d })} />
+                {d === 'goal' ? 'Until I arrive' : d === 'open' ? 'Open-ended' : `${d} min`}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <p className="muted small">What the Start screen preselects. You can still change it each time. "Until I arrive" falls back to open-ended when no destination is chosen.</p>
+      </section>
+
       <section className="card">
         <h2 className="eyebrow">Sound</h2>
         <label>
           <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} /> Quiet sounds in the journey scene
         </label>
         <p className="muted small">Soft wind, footsteps and a chime on arrival. Off by default; it never changes your progress.</p>
+      </section>
+
+      <section className="card">
+        <h2 className="eyebrow">Motion</h2>
+        <fieldset>
+          <legend className="sr-only">Reduce motion</legend>
+          <div className="chips">
+            {(['system', 'reduce', 'full'] as const).map((m) => (
+              <label key={m} className="chip">
+                <input type="radio" name="pref-motion" checked={prefs.motion === m} onChange={() => setPrefs({ motion: m })} />
+                {m === 'system' ? 'Follow system' : m === 'reduce' ? 'Reduce' : 'Full'}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <p className="muted small">Reduce stops the walking, drifting and fades. Follow system uses your device's setting.</p>
       </section>
 
       <section className="card">
@@ -194,8 +240,8 @@ function SaveFile() {
 
   const download = () => {
     const now = Date.now()
-    const { categories, sessions, worldSaves, sound } = useStore.getState()
-    const url = URL.createObjectURL(new Blob([exportSave({ categories, sessions, worldSaves, sound }, now)], { type: 'application/json' }))
+    const { categories, sessions, worldSaves, sound, prefs } = useStore.getState()
+    const url = URL.createObjectURL(new Blob([exportSave({ categories, sessions, worldSaves, sound, prefs }, now)], { type: 'application/json' }))
     const a = Object.assign(document.createElement('a'), { href: url, download: exportFilename(now) })
     a.click()
     URL.revokeObjectURL(url)
