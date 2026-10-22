@@ -260,7 +260,9 @@ button.danger { border-color: #a5525a; color: #f3b5b5; background: transparent; 
 button.hold { position: relative; overflow: hidden; border-color: #a5525a; background: #3a2230; user-select: none; touch-action: none; }
 .hold-fill { position: absolute; inset: 0; background: #b4505a; transform: scaleX(0); transform-origin: left; }
 .is-holding .hold-fill { transform: scaleX(1); transition: transform var(--hold-ms) linear !important; }
-.hold-label { position: relative; }
+.hold-label { position: relative; display: grid; }
+.hold-label > span { grid-area: 1 / 1; }
+.hold-label > .off { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
