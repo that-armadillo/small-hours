@@ -103,7 +103,16 @@ const NOUNS: Record<PoiType, string> = {
   cave: 'Cave', overlook: 'Overlook', 'standing-stones': 'Standing Stones', 'hot-spring': 'Hot Spring',
 }
 
-const ADJECTIVES = ['Old', 'Mossy', 'Quiet', 'Hollow', 'Amber', 'Windswept', 'Forgotten', 'Willow', 'Silver', 'Lantern', 'Sleepy', 'Fernlit']
+const ADJECTIVES = [
+  'Old', 'Mossy', 'Quiet', 'Hollow', 'Amber', 'Windswept', 'Forgotten', 'Willow', 'Silver', 'Lantern', 'Sleepy', 'Fernlit',
+  'Gentle', 'Moonlit', 'Hidden', 'Crooked', 'Golden', 'Drowsy', 'Thistle', 'Dewy', 'Patient', 'Wandering', 'Hushed', 'Cinder',
+]
+
+/** Second name shape: "Watchtower of the Reeds". */
+const OF_THE = [
+  'Reeds', 'Heron', 'Lantern', 'Morning', 'Long Grass', 'Last Light', 'Thrush', 'Brambles',
+  'Slow River', 'Fox', 'Harvest', 'Wind', 'Owl', 'Evening', 'Lark', 'Mist',
+]
 
 const POI_COUNT = 10
 const POI_SPACING = 7
@@ -162,14 +171,17 @@ export function generateRegion(seed: number): Region {
   if (nearFirst > 0) candidates.unshift(...candidates.splice(nearFirst, 1))
 
   const adjectives = [...ADJECTIVES]
+  const ofThe = [...OF_THE]
   for (const c of candidates) {
     if (region.pois.length >= POI_COUNT) break
     if (region.pois.some((p) => Math.max(Math.abs(p.x - c.x), Math.abs(p.y - c.y)) < POI_SPACING)) continue
     const biome = tiles[tileIndex(c.x, c.y)] as Exclude<Biome, 0>
     const types = POI_TYPES[biome]
     const type = types[Math.floor(rand() * types.length)]
-    const adjective = adjectives.splice(Math.floor(rand() * adjectives.length), 1)[0]
-    region.pois.push({ id: `poi-${c.x}-${c.y}`, type, name: `The ${adjective} ${NOUNS[type]}`, x: c.x, y: c.y, biome })
+    const pool = rand() < 0.35 ? ofThe : adjectives
+    const word = pool.splice(Math.floor(rand() * pool.length), 1)[0]
+    const name = pool === ofThe ? `${NOUNS[type]} of the ${word}` : `The ${word} ${NOUNS[type]}`
+    region.pois.push({ id: `poi-${c.x}-${c.y}`, type, name, x: c.x, y: c.y, biome })
   }
   return region
 }
