@@ -1,6 +1,7 @@
 import { duration } from '../components'
 import { useStore } from '../store'
 import { newestFirst } from './journal'
+import { tale } from './lore'
 import { ACHIEVEMENTS, KEEPSAKES, collected, statsFor } from './rewards'
 import { isSave } from './save'
 
@@ -27,7 +28,10 @@ export function WandererJournal() {
           <ul className="sessions">
             {entries.map((e) => (
               <li key={e.poiId}>
-                <span><strong>{e.name}</strong></span>
+                <span>
+                  <strong>{e.name}</strong>
+                  <span className="muted small tale">{tale(e.type, e.poiId)}</span>
+                </span>
                 <span className="muted">
                   {new Date(e.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · {duration(e.creditedMs)}
                 </span>

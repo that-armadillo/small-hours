@@ -141,12 +141,14 @@ section { margin-bottom: 2.5rem; }
   position: absolute; transform: translate(-50%, calc(-100% - 18px)); display: grid; gap: 1px; text-align: center;
   background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0.4rem 0.75rem; pointer-events: none; white-space: nowrap;
 }
+.map-tip .tip-tale { white-space: normal; max-width: 12rem; justify-self: center; }
 .map-tip.below { transform: translate(-50%, 18px); }
 .map-controls { position: absolute; top: 0.6rem; right: 0.6rem; display: grid; gap: 0.35rem; }
 .map-controls button { width: 2.75rem; height: 2.75rem; padding: 0; display: grid; place-items: center; font-size: 1.1rem; }
 .map-placeholder { border: 1px dashed var(--line); border-radius: var(--radius); padding: 2.5rem 1rem; text-align: center; }
 
 .sessions, .bars, .category-list { list-style: none; padding: 0; margin: 0; }
+.sessions .tale { display: block; }
 .sessions li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; padding: 0.7rem 0; border-bottom: 1px solid var(--line); }
 
 .start { max-width: 640px; margin: 0 auto; }
