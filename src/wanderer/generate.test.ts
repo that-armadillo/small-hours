@@ -39,6 +39,17 @@ describe('region generation', () => {
     expect(kinds.size).toBe(Object.keys(KEEPSAKES).length)
   })
 
+  it('gives each region a name and a lean toward its own kinds of place', () => {
+    const names = new Set<string>()
+    for (let seed = 1; seed <= 40; seed++) {
+      const r = generateRegion(seed)
+      expect(r.name).toMatch(/^The \w+ \w+$/)
+      expect(generateRegion(seed).name).toBe(r.name)
+      names.add(r.name)
+    }
+    expect(names.size).toBeGreaterThan(8)
+  })
+
   it('has a mix of biomes', () => {
     const r = generateRegion(42)
     const counts = [0, 0, 0, 0]

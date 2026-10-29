@@ -290,7 +290,7 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
             aria-hidden="true"
           >
             <strong>{isExplored(tip.poi) ? tip.poi.name : `${cap(rumour(tip.poi.biome))}…`}</strong>
-            {isExplored(tip.poi) && <span className="muted small tip-tale">{tale(tip.poi.type, tip.poi.id)}</span>}
+            {isExplored(tip.poi) && <span className="muted small tip-tale">{tale(tip.poi.type, tip.poi.id, region.character)}</span>}
             <span>~{duration(eta(tip.steps))} away</span>
             <span className="muted small">
               {save.destination === tip.poi.id ? (readOnly ? 'Heading here' : 'Heading here · click to clear') : readOnly ? '' : 'Click to head there'}
@@ -309,11 +309,11 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
         <div className="map-status">
           {canStart(save) ? (
             <>
-              <span className="status-text"><span className="status-label">Destination</span><strong>{cap(destinationName(save) ?? "")}</strong></span>
+              <span className="status-text"><span className="status-label">Destination · {region.name}</span><strong>{cap(destinationName(save) ?? "")}</strong></span>
               {onStart && <button className="primary" onClick={onStart}>Start session</button>}
             </>
           ) : (
-            <span className="status-text"><span className="status-label">Destination</span><span className="muted">Choose a place on the map to head for.</span></span>
+            <span className="status-text"><span className="status-label">Destination · {region.name}</span><span className="muted">Choose a place on the map to head for.</span></span>
           )}
         </div>
       )}

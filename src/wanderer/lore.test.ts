@@ -17,6 +17,15 @@ describe('place lore', () => {
     expect(lines.size).toBeGreaterThan(1)
   })
 
+  it('mixes in a line about the country, and only when a character is given', () => {
+    const ids = Array.from({ length: 40 }, (_, i) => `poi-${i}-${i * 5}`)
+    const plain = ids.map((id) => tale('cave', id))
+    const flavoured = ids.map((id) => tale('cave', id, 'Heights'))
+    expect(flavoured.filter((l, i) => l !== plain[i]).length).toBeGreaterThan(5)
+    expect(ids.map((id) => tale('cave', id))).toEqual(plain)
+    expect(ids.map((id) => tale('cave', id, 'Heights'))).toEqual(flavoured)
+  })
+
   it('uses both name shapes across regions', () => {
     const names = Array.from({ length: 30 }, (_, i) => generateRegion((i + 1) * 7919).pois.map((p) => p.name)).flat()
     expect(names.some((n) => n.startsWith('The '))).toBe(true)
