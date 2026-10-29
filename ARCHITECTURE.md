@@ -39,7 +39,7 @@ src/
 ## Phases
 
 - [x] Phase 1: Foundation (categories, flexible/open-ended timer, pause, recovery, history, stats, persistence)
-- [ ] Phase 2: First playable Wanderer (done: generation, map, fog, destinations, travel, journey scene; next: destination-based session length)
+- [x] Phase 2: First playable Wanderer (generation, map, fog, destinations, travel, journey scene, destination-based session length via `suggestedMs` and the "Until I arrive" option)
 - [x] Phase 3: Atmosphere and identity (day/night, weather, camp on rests over 60 s; pixel-art traveler, richer biomes and a drawn landmark per place type; map transitions)
 - [x] Phase 4: Exploration rewards (deliverables: landmark discoveries, simple collectibles, journal, achievements, expedition summaries, character cosmetics, map and exploration statistics. Acceptance: completing an expedition can unlock a landmark, update the map, create a journal entry and award an achievement without duplicating rewards)
   - [x] Landmark discoveries

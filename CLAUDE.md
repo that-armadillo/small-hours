@@ -5,6 +5,7 @@ Session-based app with worlds (e.g. Wanderer). React 19 + Zustand + PixiJS 8 + T
 ## Commands
 - `npm run dev` (port 5173, strict). Start servers with `preview_start`, not Bash.
 - `npm test` (vitest) and `npm run build` (`tsc && vite build`) before every commit.
+- Tests run in node; a component test opts into jsdom with `// @vitest-environment jsdom` at the top (see `src/views/ActiveSession.test.tsx`).
 
 ## Gotchas
 - State lives in `src/store.ts` (Zustand `persist`, schema version 3). Changing saved shape means a migration in `src/migrate.ts` plus a test in `src/migrate.test.ts`.
