@@ -34,6 +34,8 @@ export interface Region {
   pois: PointOfInterest[]
   /** Derived from the seed: "The Quiet Meadows". */
   name: string
+  /** The kind of country it is, the last word of its name: "Meadows". */
+  character: Character
 }
 
 /** Hash of (seed, x, y) → [0, 1). */
@@ -117,7 +119,9 @@ const OF_THE = [
 ]
 
 /** Each region leans toward one kind of country: its favoured kinds turn up three times as often. */
-const CHARACTERS: { noun: string; favoured: PoiType[] }[] = [
+export type Character = 'Meadows' | 'Hollows' | 'Heights' | 'Marches'
+
+const CHARACTERS: { noun: Character; favoured: PoiType[] }[] = [
   { noun: 'Meadows', favoured: ['village', 'windmill', 'orchard'] },
   { noun: 'Hollows', favoured: ['shrine', 'hermitage', 'pond', 'clearing'] },
   { noun: 'Heights', favoured: ['overlook', 'standing-stones', 'cave', 'hot-spring'] },
@@ -144,7 +148,7 @@ export function generateRegion(seed: number, idPrefix = ''): Region {
   const flavour = mulberry32(seed ^ 0x5bd1e995)
   const character = CHARACTERS[Math.floor(flavour() * CHARACTERS.length)]
   const name = `The ${REGION_ADJECTIVES[Math.floor(flavour() * REGION_ADJECTIVES.length)]} ${character.noun}`
-  const region: Region = { seed, size: SIZE, tiles, start: { x: 0, y: 0 }, pois: [], name }
+  const region: Region = { seed, size: SIZE, tiles, start: { x: 0, y: 0 }, pois: [], name, character: character.noun }
 
   // Start in the largest connected landmass (never a lone island), on its tile nearest the centre.
   const seen = new Uint8Array(SIZE * SIZE)

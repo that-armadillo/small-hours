@@ -3,11 +3,15 @@ import { useStore } from '../store'
 import { newestFirst } from './journal'
 import { tale } from './lore'
 import { ACHIEVEMENTS, KEEPSAKES, collected, statsFor } from './rewards'
-import { isSave } from './save'
+import { type WandererSave, isSave, regionFor } from './save'
 
 const WORLD_ID = 'wanderer'
 
 /** Places the traveler has reached, newest first. Read-only. */
+/** Journal entries keep their region in the id prefix ("r2-poi-3-4"); the first region has none. */
+const regionOf = (save: WandererSave, poiId: string) =>
+  regionFor({ ...save, region: Number(/^r(\d+)-/.exec(poiId)?.[1] ?? 0) })
+
 export function WandererJournal() {
   const raw = useStore((s) => s.worldSaves[WORLD_ID])
   if (raw !== undefined && !isSave(raw)) return <p className="muted">This world's save couldn't be read.</p>
@@ -19,7 +23,7 @@ export function WandererJournal() {
   return (
     <>
       <p className="muted">
-        {s.exploredPct}% of the map uncovered · {s.found} of {s.places} places spotted · {s.reached} reached
+        {regionFor(raw).name} · {s.exploredPct}% of the map uncovered · {s.found} of {s.places} places spotted · {s.reached} reached
       </p>
       <div className="journal-sections">
         <details name="journal" open={entries.length > 0}>
@@ -30,7 +34,7 @@ export function WandererJournal() {
               <li key={e.poiId}>
                 <span>
                   <strong>{e.name}</strong>
-                  <span className="muted small tale">{tale(e.type, e.poiId)}</span>
+                  <span className="muted small tale">{tale(e.type, e.poiId, regionOf(raw, e.poiId).character)}</span>
                 </span>
                 <span className="muted">
                   {new Date(e.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · {duration(e.creditedMs)}
@@ -46,7 +50,7 @@ export function WandererJournal() {
             {!have.length && <li className="muted">Each kind of place gives one keepsake the first time you reach it.</li>}
           </ul>
         </details>
-        <details name="journal" open={!entries.length}>
+        <details name="journal">
           <summary>Achievements <span className="muted">{earned}/{ACHIEVEMENTS.length}</span></summary>
           <ul className="sessions achievements">
             {ACHIEVEMENTS.map((a) => {

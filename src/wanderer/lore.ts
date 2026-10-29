@@ -1,4 +1,4 @@
-import type { PoiType } from './generate'
+import type { Character, PoiType } from './generate'
 
 // A few gentle lines per kind of place. Derived from the place, never stored, so adding lines needs no migration.
 const TALES: Record<PoiType, string[]> = {
@@ -19,10 +19,21 @@ const TALES: Record<PoiType, string[]> = {
   'hot-spring': ['Steam rises in slow, lazy ribbons.', 'The water is exactly as warm as you need.', 'Smooth stones ring the edge for sitting.'],
 }
 
+// Lines about the country itself, mixed in for about a third of the places in a region.
+const COUNTRY_TALES: Record<Character, string[]> = {
+  Meadows: ['Everyone in these meadows keeps early hours.', 'The grass here grows toward visitors.', 'Even the fences seem to be waving.'],
+  Hollows: ['Sound settles softly in these hollows.', 'Lantern-moths gather here at dusk.', 'The paths wind on purpose, to slow you down.'],
+  Heights: ['The air up here makes every thought feel lighter.', 'Wind carries news from the next ridge over.', 'The sky seems close enough to borrow.'],
+  Marches: ['These borderlands have been quiet for as long as anyone recalls.', 'Old boundary stones lean in the grass, forgiven.', 'Nobody guards the marches now but the herons.'],
+}
+
 /** One line of local lore for a place, the same every time for the same place. */
-export function tale(type: PoiType, poiId: string): string {
+export function tale(type: PoiType, poiId: string, character?: Character): string {
   let h = 0
   for (const ch of poiId) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0
-  const lines = TALES[type]
-  return lines[h % lines.length]
+  // Mix the bits first: with a multiplier of 31, the low bits only track the id's character sum.
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0
+  h ^= h >>> 13
+  const lines = character && h % 3 === 0 ? COUNTRY_TALES[character] : TALES[type]
+  return lines[Math.floor(h / 3) % lines.length]
 }

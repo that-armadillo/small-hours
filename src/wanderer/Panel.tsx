@@ -290,7 +290,7 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
             aria-hidden="true"
           >
             <strong>{isExplored(tip.poi) ? tip.poi.name : `${cap(rumour(tip.poi.biome))}…`}</strong>
-            {isExplored(tip.poi) && <span className="muted small tip-tale">{tale(tip.poi.type, tip.poi.id)}</span>}
+            {isExplored(tip.poi) && <span className="muted small tip-tale">{tale(tip.poi.type, tip.poi.id, region.character)}</span>}
             <span>~{duration(eta(tip.steps))} away</span>
             <span className="muted small">
               {save.destination === tip.poi.id ? (readOnly ? 'Heading here' : 'Heading here · click to clear') : readOnly ? '' : 'Click to head there'}
