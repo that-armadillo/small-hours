@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+import { cleanup, render } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { STALE_MS, start } from '../session/engine'
+import { useStore } from '../store'
+import { ActiveSessionView } from './ActiveSession'
+
+const T0 = 1_700_000_000_000
+const seen = () => useStore.getState().active!.lastSeenAt
+
+const setVisibility = (state: 'hidden' | 'visible') => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+const mount = (lastSeenAt = T0) => {
+  const active = { ...start({ worldId: 'none' }, T0), lastSeenAt }
+  useStore.setState({ active })
+  return render(<ActiveSessionView active={active} onFinished={() => {}} />)
+}
+
+describe('session heartbeat', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: T0 })
+    // jsdom has no <dialog> modal support, and a stale session opens the recovery dialog.
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true
+    }
+  })
+  afterEach(() => {
+    cleanup()
+    setVisibility('visible')
+    useStore.setState({ active: undefined })
+    vi.useRealTimers()
+  })
+
+  it('records the last time the tab was seen when it is hidden', () => {
+    mount()
+    vi.setSystemTime(T0 + 60_000)
+    setVisibility('hidden')
+    expect(seen()).toBe(T0 + 60_000)
+  })
+
+  it('does nothing when the tab becomes visible again', () => {
+    mount()
+    vi.setSystemTime(T0 + 60_000)
+    setVisibility('visible')
+    expect(seen()).toBe(T0)
+  })
+
+  it('records the time on pagehide', () => {
+    mount()
+    vi.setSystemTime(T0 + 30_000)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(seen()).toBe(T0 + 30_000)
+  })
+
+  it('beats every 15 seconds while the tab is open', () => {
+    mount()
+    vi.advanceTimersByTime(15_000)
+    expect(seen()).toBe(T0 + 15_000)
+    vi.advanceTimersByTime(15_000)
+    expect(seen()).toBe(T0 + 30_000)
+  })
+
+  it('leaves a stale session alone, so the gap is still found on reopen', () => {
+    const old = T0 - STALE_MS - 1
+    mount(old)
+    setVisibility('hidden')
+    window.dispatchEvent(new Event('pagehide'))
+    vi.advanceTimersByTime(15_000)
+    expect(seen()).toBe(old)
+  })
+
+  it('stops listening once the session view is gone', () => {
+    const view = mount()
+    view.unmount()
+    vi.setSystemTime(T0 + 90_000)
+    setVisibility('hidden')
+    window.dispatchEvent(new Event('pagehide'))
+    vi.advanceTimersByTime(60_000)
+    expect(seen()).toBe(T0)
+  })
+})
