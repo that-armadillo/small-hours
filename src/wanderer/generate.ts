@@ -32,6 +32,8 @@ export interface Region {
   tiles: Uint8Array
   start: Point
   pois: PointOfInterest[]
+  /** Derived from the seed: "The Quiet Meadows". */
+  name: string
 }
 
 /** Hash of (seed, x, y) → [0, 1). */
@@ -114,6 +116,16 @@ const OF_THE = [
   'Slow River', 'Fox', 'Harvest', 'Wind', 'Owl', 'Evening', 'Lark', 'Mist',
 ]
 
+/** Each region leans toward one kind of country: its favoured kinds turn up three times as often. */
+const CHARACTERS: { noun: string; favoured: PoiType[] }[] = [
+  { noun: 'Meadows', favoured: ['village', 'windmill', 'orchard'] },
+  { noun: 'Hollows', favoured: ['shrine', 'hermitage', 'pond', 'clearing'] },
+  { noun: 'Heights', favoured: ['overlook', 'standing-stones', 'cave', 'hot-spring'] },
+  { noun: 'Marches', favoured: ['ruins', 'watchtower', 'campsite'] },
+]
+
+const REGION_ADJECTIVES = ['Quiet', 'Long', 'Amber', 'Hushed', 'Green', 'Far', 'Slow', 'Pale']
+
 const POI_COUNT = 10
 const POI_SPACING = 7
 
@@ -128,7 +140,11 @@ export function generateRegion(seed: number, idPrefix = ''): Region {
         elevation < 0.36 ? Biome.Water : elevation > 0.62 ? Biome.Hills : moisture > 0.52 ? Biome.Forest : Biome.Grass
     }
   }
-  const region: Region = { seed, size: SIZE, tiles, start: { x: 0, y: 0 }, pois: [] }
+  // A separate stream, so the character never shifts where places fall.
+  const flavour = mulberry32(seed ^ 0x5bd1e995)
+  const character = CHARACTERS[Math.floor(flavour() * CHARACTERS.length)]
+  const name = `The ${REGION_ADJECTIVES[Math.floor(flavour() * REGION_ADJECTIVES.length)]} ${character.noun}`
+  const region: Region = { seed, size: SIZE, tiles, start: { x: 0, y: 0 }, pois: [], name }
 
   // Start in the largest connected landmass (never a lone island), on its tile nearest the centre.
   const seen = new Uint8Array(SIZE * SIZE)
@@ -177,7 +193,7 @@ export function generateRegion(seed: number, idPrefix = ''): Region {
     if (region.pois.length >= POI_COUNT) break
     if (region.pois.some((p) => Math.max(Math.abs(p.x - c.x), Math.abs(p.y - c.y)) < POI_SPACING)) continue
     const biome = tiles[tileIndex(c.x, c.y)] as Exclude<Biome, 0>
-    const types = POI_TYPES[biome]
+    const types = POI_TYPES[biome].flatMap((t) => (character.favoured.includes(t) ? [t, t, t] : [t]))
     const type = types[Math.floor(rand() * types.length)]
     const pool = rand() < 0.35 ? ofThe : adjectives
     const word = pool.splice(Math.floor(rand() * pool.length), 1)[0]

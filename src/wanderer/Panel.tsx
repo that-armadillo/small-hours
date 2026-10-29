@@ -309,11 +309,11 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
         <div className="map-status">
           {canStart(save) ? (
             <>
-              <span className="status-text"><span className="status-label">Destination</span><strong>{cap(destinationName(save) ?? "")}</strong></span>
+              <span className="status-text"><span className="status-label">Destination · {region.name}</span><strong>{cap(destinationName(save) ?? "")}</strong></span>
               {onStart && <button className="primary" onClick={onStart}>Start session</button>}
             </>
           ) : (
-            <span className="status-text"><span className="status-label">Destination</span><span className="muted">Choose a place on the map to head for.</span></span>
+            <span className="status-text"><span className="status-label">Destination · {region.name}</span><span className="muted">Choose a place on the map to head for.</span></span>
           )}
         </div>
       )}
