@@ -50,7 +50,7 @@ src/
   - [x] Character cosmetics
   - [x] Map and exploration statistics
 - [ ] Phase 5: Quality and longevity (deliverables: additional generated regions, expanded content templates, more varied points of interest, save migrations, background-session recovery, performance, accessibility, optional YouTube integration, save import/export, more complete settings (done: motion override and Start defaults in `prefs`). Acceptance: reliable across long sessions, refreshes, world expansion and repeated use)
-  - [ ] Additional generated regions, richer content templates and points of interest
+  - [ ] Additional generated regions (done: move on once a region is half explored; `region` index and `past` summaries on the Wanderer save, both optional so no schema bump; first region's seed and ids unchanged; achievements read cumulative stats so nothing un-earns), richer content templates and points of interest
   - [ ] Save migrations (done: store `migrate` scaffold; next: real steps as shapes change)
   - [ ] Background-session recovery, performance, accessibility pass
   - [ ] Save import/export (done: Settings > Data, replace-on-import via `src/saveFile.ts`, excludes the session in progress), more complete settings (done: Reduce motion follow/reduce/full via `src/motion.ts` and `<html data-reduce-motion>`; default activity and duration for the Start screen; all in `prefs`, exported with the save), optional YouTube integration

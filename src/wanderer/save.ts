@@ -18,18 +18,40 @@ export interface WandererSave {
   journal?: JournalEntry[]
   /** Chosen traveler palette id (cosmetic). Falls back to the default if it isn't unlocked. */
   palette?: string
+  /** Which region the traveler is in, 0-based. Absent means the first; its seed is derived from `seed`. */
+  region?: number
+  /** One line per region already left behind, so achievements never un-earn. Absent until the first move. */
+  past?: RegionSummary[]
 }
+
+export interface RegionSummary {
+  pct: number
+  found: number
+  places: number
+}
+
+const isSummary = (v: unknown): v is RegionSummary =>
+  !!v && ['pct', 'found', 'places'].every((k) => typeof (v as Record<string, unknown>)[k] === 'number')
 
 export const REVEAL_RADIUS = 4
 const START_RADIUS = 7
 export const MS_PER_TILE = 60_000
 
+/** Seed of the nth region. The first is the world seed itself, so saves from before regions are unchanged. */
+export const regionSeed = (seed: number, index: number) =>
+  index === 0 ? seed : Math.imul(seed ^ Math.imul(index, 0x9e3779b1), 0x85ebca6b) >>> 0
+
 const cache = new Map<number, Region>()
 export function regionFor(save: WandererSave): Region {
-  let r = cache.get(save.seed)
-  if (!r) cache.set(save.seed, (r = generateRegion(save.seed)))
+  const index = save.region ?? 0
+  const seed = regionSeed(save.seed, index)
+  let r = cache.get(seed)
+  if (!r) cache.set(seed, (r = generateRegion(seed, index === 0 ? '' : `r${index}-`)))
   return r
 }
+
+/** The explored mask for a region the traveler has just arrived in. */
+export const startMask = (start: Point) => reveal('0'.repeat(SIZE * SIZE), start, START_RADIUS)
 
 export function reveal(explored: string, at: Point, radius = REVEAL_RADIUS): string {
   const chars = explored.split('')
@@ -46,7 +68,7 @@ export function reveal(explored: string, at: Point, radius = REVEAL_RADIUS): str
 export function newSave(seed = crypto.getRandomValues(new Uint32Array(1))[0]): WandererSave {
   const start = generateRegion(seed).start
   // A wider first clearing so a new world doesn't open on an empty map.
-  return { seed, version: GEN_VERSION, position: start, explored: reveal('0'.repeat(SIZE * SIZE), start, START_RADIUS), carryMs: 0 }
+  return { seed, version: GEN_VERSION, position: start, explored: startMask(start), carryMs: 0 }
 }
 
 /** Saves come from localStorage, so check the shape before trusting it. */
@@ -56,6 +78,8 @@ export function isSave(v: unknown): v is WandererSave {
     !!s && typeof s.seed === 'number' && typeof s.version === 'number' && typeof s.explored === 'string' &&
     s.explored.length === SIZE * SIZE && typeof s.position?.x === 'number' && typeof s.position?.y === 'number' &&
     (s.journal === undefined || (Array.isArray(s.journal) && s.journal.every(isEntry))) &&
-    (s.palette === undefined || typeof s.palette === 'string')
+    (s.palette === undefined || typeof s.palette === 'string') &&
+    (s.region === undefined || (Number.isInteger(s.region) && s.region >= 0)) &&
+    (s.past === undefined || (Array.isArray(s.past) && s.past.every(isSummary)))
   )
 }
