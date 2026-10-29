@@ -1,8 +1,8 @@
 import type { CompletedSession } from '../session/engine'
 import { Biome, type PointOfInterest, type PoiType, type Point, type Region, SIZE, distances, tileIndex } from './generate'
 import { recordArrival } from './journal'
-import { rewardEvents } from './rewards'
-import { MS_PER_TILE, type WandererSave, isSave, regionFor, reveal } from './save'
+import { exploredPercent, foundPois, rewardEvents } from './rewards'
+import { MS_PER_TILE, type WandererSave, isSave, regionFor, reveal, startMask } from './save'
 
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
 
@@ -119,4 +119,28 @@ export function destinationName(save: unknown): string | undefined {
   if (!isSave(save)) return undefined
   const poi = regionFor(save).pois.find((p) => p.id === save.destination)
   return poi && (save.explored[tileIndex(poi.x, poi.y)] === '1' ? poi.name : rumour(poi.biome))
+}
+
+/** Share of a region that must be uncovered before the road onward opens. */
+export const MOVE_ON_PCT = 50
+
+export const canMoveOn = (save: WandererSave) => exploredPercent(save.explored) >= MOVE_ON_PCT
+
+/**
+ * Leaves the current region for a freshly generated one. Journal, keepsakes and spare time carry over;
+ * only the map, position and destination start again. There is no way back.
+ */
+export function moveOn(save: WandererSave): WandererSave {
+  if (!canMoveOn(save)) return save
+  const here = regionFor(save)
+  const index = (save.region ?? 0) + 1
+  const next = regionFor({ ...save, region: index })
+  return {
+    ...save,
+    region: index,
+    past: [...(save.past ?? []), { pct: exploredPercent(save.explored), found: foundPois(save, here.pois).length, places: here.pois.length }],
+    position: next.start,
+    explored: startMask(next.start),
+    destination: undefined,
+  }
 }

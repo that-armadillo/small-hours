@@ -8,7 +8,7 @@ import { TILE, WORLD, drawOverlay, drawTerrain } from './mapRender'
 import { reducedMotion } from '../motion'
 import { exploredPercent } from './rewards'
 import { MS_PER_TILE, type WandererSave, isSave, newSave, regionFor } from './save'
-import { canStart, destinationName, rumour, routeFrom, travel } from './travel'
+import { canMoveOn, canStart, destinationName, moveOn, rumour, routeFrom, travel } from './travel'
 import { type View, centerOn, clampView, minZoom, zoomAt } from './viewport'
 
 const WORLD_ID = 'wanderer'
@@ -92,6 +92,15 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
   useEffect(() => {
     if (size) setView((v) => (v ? clampView(v, size.w, size.h, WORLD) : readOnly ? whole(size) : home(size)))
   }, [size]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A new region opens on the traveler, not wherever the old one was being looked at.
+  const regionIndex = save.region ?? 0
+  const lastRegion = useRef(regionIndex)
+  useEffect(() => {
+    if (lastRegion.current === regionIndex) return
+    lastRegion.current = regionIndex
+    if (sizeRef.current) setView(readOnly ? whole(sizeRef.current) : home(sizeRef.current))
+  }, [regionIndex]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pinch (and ctrl/cmd + wheel) zooms; a plain scroll is left alone so the page can still scroll past the map.
   // Chrome and Firefox report a trackpad pinch as ctrl+wheel; Safari sends its own gesture events.
@@ -308,9 +317,31 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
           )}
         </div>
       )}
+      {!readOnly && canMoveOn(stored) && <MoveOn onConfirm={() => saveWorld(WORLD_ID, moveOn(stored))} />}
       <p className="muted small map-hint">
         Your traveler waits {BIOME_NAMES[here]}. {exploredPct}% of this region explored. Pinch to zoom, drag to move{readOnly ? '.' : ', click a place to head there.'}
       </p>
+    </div>
+  )
+}
+
+/** The road onward. Two steps, because there is no way back to the region being left. */
+function MoveOn({ onConfirm }: { onConfirm: () => void }) {
+  const [asking, setAsking] = useState(false)
+  return (
+    <div className="map-status">
+      <span className="status-text">
+        <span className="status-label">The road onward</span>
+        <span className="muted">{asking ? "You won't come back to this region. Your journal and keepsakes come with you." : 'You know this region well enough to move on.'}</span>
+      </span>
+      {asking ? (
+        <span style={{ display: "flex", gap: "0.5rem" }}>
+          <button onClick={() => setAsking(false)}>Stay</button>
+          <button className="primary" onClick={onConfirm}>Move on</button>
+        </span>
+      ) : (
+        <button onClick={() => setAsking(true)}>Move on…</button>
+      )}
     </div>
   )
 }

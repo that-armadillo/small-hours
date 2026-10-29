@@ -35,6 +35,12 @@ export interface Stats {
   exploredPct: number
   keepsakes: number
   keepsakeKinds: number
+  /** Across every region visited, so moving on never takes an achievement back. */
+  foundTotal: number
+  bestPct: number
+  /** A region (this one or one left behind) with every place spotted. */
+  sawAll: boolean
+  regions: number
   /** Biomes with at least one arrival. */
   biomesReached: number
   /** Longest single session that ended in an arrival. */
@@ -50,12 +56,13 @@ export interface Achievement {
 
 export const ACHIEVEMENTS: Achievement[] = [
   { id: 'first-steps', name: 'First steps', hint: 'Reach your first place.', earned: (s) => s.reached >= 1 },
-  { id: 'wide-eyed', name: 'Wide-eyed', hint: 'Spot 5 places.', earned: (s) => s.found >= 5 },
+  { id: 'wide-eyed', name: 'Wide-eyed', hint: 'Spot 5 places.', earned: (s) => s.foundTotal >= 5 },
   { id: 'many-lands', name: 'Many lands', hint: 'Reach places in 3 kinds of country.', earned: (s) => s.biomesReached >= 3 },
   { id: 'collector', name: 'Pocketful', hint: 'Gather 5 keepsakes.', earned: (s) => s.keepsakes >= 5 },
   { id: 'long-road', name: 'The long road', hint: 'Reach a place in one session of an hour or more.', earned: (s) => s.longestArrivalMs >= 3_600_000 },
-  { id: 'cartographer', name: 'Cartographer', hint: 'Uncover a quarter of the map.', earned: (s) => s.exploredPct >= 25 },
-  { id: 'all-seen', name: 'Nothing hidden', hint: 'Spot every place in the region.', earned: (s) => s.found === s.places },
+  { id: 'cartographer', name: 'Cartographer', hint: 'Uncover a quarter of the map.', earned: (s) => s.bestPct >= 25 },
+  { id: 'all-seen', name: 'Nothing hidden', hint: 'Spot every place in the region.', earned: (s) => s.sawAll },
+  { id: 'new-horizons', name: 'New horizons', hint: 'Move on to a second region.', earned: (s) => s.regions >= 2 },
 ]
 
 const poiExplored = (explored: string, p: PointOfInterest) => explored[tileIndex(p.x, p.y)] === '1'
@@ -78,13 +85,20 @@ export function statsFor(save: WandererSave): Stats {
   const pois = regionFor(save).pois
   const journal = save.journal ?? []
   const arrivals = journal.filter((e) => e.poiId)
+  const past = save.past ?? []
+  const found = foundPois(save, pois).length
+  const pct = exploredPercent(save.explored)
   return {
-    found: foundPois(save, pois).length,
+    found,
     places: pois.length,
     reached: arrivals.length,
-    exploredPct: exploredPercent(save.explored),
+    exploredPct: pct,
     keepsakes: collected(journal).length,
     keepsakeKinds: Object.keys(KEEPSAKES).length,
+    foundTotal: past.reduce((n, r) => n + r.found, 0) + found,
+    bestPct: Math.max(pct, ...past.map((r) => r.pct)),
+    sawAll: found === pois.length || past.some((r) => r.found === r.places),
+    regions: past.length + 1,
     biomesReached: new Set(arrivals.map((e) => e.biome)).size,
     longestArrivalMs: Math.max(0, ...arrivals.map((e) => e.creditedMs)),
   }

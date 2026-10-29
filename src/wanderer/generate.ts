@@ -117,7 +117,8 @@ const OF_THE = [
 const POI_COUNT = 10
 const POI_SPACING = 7
 
-export function generateRegion(seed: number): Region {
+/** `idPrefix` keeps place ids unique across regions; the first region uses none, so its ids never change. */
+export function generateRegion(seed: number, idPrefix = ''): Region {
   const tiles = new Uint8Array(SIZE * SIZE)
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
@@ -181,7 +182,7 @@ export function generateRegion(seed: number): Region {
     const pool = rand() < 0.35 ? ofThe : adjectives
     const word = pool.splice(Math.floor(rand() * pool.length), 1)[0]
     const name = pool === ofThe ? `${NOUNS[type]} of the ${word}` : `The ${word} ${NOUNS[type]}`
-    region.pois.push({ id: `poi-${c.x}-${c.y}`, type, name, x: c.x, y: c.y, biome })
+    region.pois.push({ id: `${idPrefix}poi-${c.x}-${c.y}`, type, name, x: c.x, y: c.y, biome })
   }
   return region
 }
