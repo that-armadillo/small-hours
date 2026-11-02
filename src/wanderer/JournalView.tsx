@@ -23,10 +23,10 @@ export function WandererJournal() {
   return (
     <>
       <p className="muted">
-        {regionFor(raw).name} · {s.exploredPct}% of the map uncovered · {s.found} of {s.places} places spotted · {s.reached} reached
+        {regionFor(raw).name} · {s.exploredPct}% of the map uncovered · {s.found} of {s.places} places spotted here · {s.reached} reached in all
       </p>
       <div className="journal-sections">
-        <details name="journal" open={entries.length > 0}>
+        <details name="journal">
           <summary>Places <span className="muted">{s.reached}</span></summary>
           {!entries.length && <p className="muted">Nothing written yet. Each place you reach will be noted here.</p>}
           <ul className="sessions">
