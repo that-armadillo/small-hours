@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { Bar } from '../components'
+import { Bar, duration } from '../components'
 import { reducedMotion } from '../motion'
 import { useStore } from '../store'
 import type { SceneProps } from '../worlds'
@@ -77,6 +77,10 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
 
   const frac = walking ? ((carry + elapsedMs) % MS_PER_TILE) / MS_PER_TILE : 0
   const progress = journey?.arrived ? 1 : journey?.totalSteps ? Math.min(1, (journey.stepsTaken + frac) / journey.totalSteps) : 0
+  // The ring on the timer is this session; the bar is the whole trip. Say plainly how they relate.
+  const toGoMs = journey?.totalSteps ? Math.max(0, journey.totalSteps - journey.stepsTaken - frac) * MS_PER_TILE : 0
+  const sessionLeftMs = session.plannedMs === undefined ? undefined : Math.max(0, session.plannedMs - elapsedMs)
+  const toGo = `${duration(toGoMs)} of walking to go` + (sessionLeftMs !== undefined && toGoMs > sessionLeftMs ? ', more than this session' : '')
   const name = journey?.destination?.known ? journey.destination.name : journey?.destination ? rumour(journey.destination.biome) : 'somewhere unexplored'
 
   return (
@@ -87,7 +91,12 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
           {journey?.destination && (
             <>
               <p className="hud-note" aria-live="polite">{journey.arrived ? `You reached ${name}.` : `Heading for ${name}`}</p>
-              {!journey.arrived && <Bar label="Journey" value={progress} max={1} />}
+              {!journey.arrived && (
+                <>
+                  <Bar label="Trip" value={progress} max={1} valueText={toGo} />
+                  <p className="hud-note hud-eta">{toGo}</p>
+                </>
+              )}
             </>
           )}
           {hud}

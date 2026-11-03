@@ -3,12 +3,12 @@ import type { CompletedSession } from './session/engine'
 import { useStore } from './store'
 
 /** Labelled progress bar. The fill eases between updates, so it moves smoothly instead of ticking. */
-export function Bar({ label, value, max }: { label: string; value: number; max: number }) {
+export function Bar({ label, value, max, valueText }: { label: string; value: number; max: number; valueText?: string }) {
   const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0
   return (
     <div className="meter">
       <span className="meter-label">{label}</span>
-      <div className="meter-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+      <div className="meter-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-valuetext={valueText}>
         <div className="meter-fill" style={{ width: `${pct}%` }} />
       </div>
     </div>
