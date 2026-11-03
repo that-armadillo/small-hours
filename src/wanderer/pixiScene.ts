@@ -2,7 +2,7 @@ import { Application, Container, Graphics } from 'pixi.js'
 import { Biome, type PoiType, mulberry32 } from './generate'
 import { type Palette, paletteById } from './cosmetics'
 import { FRAMES, PAL } from './sprite'
-import { daylight, weatherAt } from './atmosphere'
+import { STRIKE_MS, daylight, strikeAt, weatherAt } from './atmosphere'
 
 // Side-scrolling journey scene. Pure presentation: it is told what to show and never touches saves.
 // shortcut: all art is drawn in code from these specs; swap in pixel-art sprites later in Phase 3.
@@ -356,8 +356,11 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   glow.blendMode = 'add'
   const flame = new Graphics().rect(-3, -7, 6, 7).fill(0xff8a30).rect(-1.5, -11, 3, 5).fill(0xffd070)
   const rain = new Graphics()
+  const snow = new Graphics()
+  const flash = new Graphics().rect(-W, 0, W * 5, H).fill(0xe8eeff)
+  flash.alpha = 0
   const drops = Array.from({ length: 90 }, () => ({ x: rnd(), y: rnd(), v: 0.8 + rnd() * 0.6 }))
-  root.addChild(overlay, glow, flame, rain)
+  root.addChild(overlay, glow, flame, rain, snow, flash)
 
   let state: SceneState = { biome: Biome.Grass, mode: 'stroll', arrived: false }
   let snap = true
@@ -371,6 +374,10 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   let cloud = 0
   let rainAmt = 0
   let mistAmt = 0
+  let snowAmt = 0
+  let stormAmt = 0
+  let flashAmt = 0
+  let lastStrike = Date.now()
 
   const layout = () => {
     const s = app.screen.height / H
@@ -420,10 +427,12 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     const now = Date.now()
     const light = daylight(now)
     const dark = 1 - light
-    const weather = weatherAt(now)
+    const weather = weatherAt(now, state.biome)
     const ease2 = Math.min(1, dt * 0.3)
     cloud += ((weather === 'clear' ? 0.15 : weather === 'mist' ? 0.4 : 1) - cloud) * ease2
-    rainAmt += ((weather === 'rain' ? 1 : 0) - rainAmt) * ease2
+    rainAmt += ((weather === 'rain' || weather === 'storm' ? 1 : 0) - rainAmt) * ease2
+    snowAmt += ((weather === 'snow' ? 1 : 0) - snowAmt) * ease2
+    stormAmt += ((weather === 'storm' ? 1 : 0) - stormAmt) * ease2
     mistAmt += ((weather === 'mist' ? 1 : 0) - mistAmt) * ease2
     const night = Math.max(0, dark - 0.3) / 0.7
     stars.alpha = moon.alpha = night * (1 - cloud * 0.85)
@@ -431,7 +440,7 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     clouds.x = -((offset * 0.04 + t * 3) % W)
     mist.alpha = mistAmt * 0.35
     overlay.tint = mix(0xff8a50, 0x0a1030, dark)
-    overlay.alpha = 0.55 * dark + 0.2 * (1 - Math.abs(2 * light - 1)) + 0.1 * cloud + 0.12 * rainAmt
+    overlay.alpha = 0.55 * dark + 0.2 * (1 - Math.abs(2 * light - 1)) + 0.1 * cloud + 0.12 * rainAmt + 0.12 * stormAmt
     // Fire glows brighter as it gets darker; it flickers unless motion is reduced.
     const flick = state.reduced ? 1 : 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3)
     flame.visible = camp > 0.05
@@ -448,6 +457,24 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
       }
       rain.stroke({ width: 1, color: 0xaac4e0, alpha: 0.55 * rainAmt })
     }
+    snow.clear()
+    if (snowAmt > 0.02) {
+      const w = app.screen.width / root.scale.x
+      for (const d of drops) {
+        const x = d.x * w + Math.sin(t * 0.8 + d.y * 20) * 6
+        const y = ((d.y + t * d.v * 0.12) % 1) * H
+        snow.circle(x, y, d.v > 1.1 ? 1.6 : 1)
+      }
+      snow.fill({ color: 0xf4f8ff, alpha: 0.8 * snowAmt })
+    }
+    // Lightning: the same wall-clock strikes the sound uses. Skipped when motion is reduced, since flashes are the harshest motion here.
+    const hit = strikeAt(now)
+    if (hit !== undefined && hit <= now && hit > lastStrike && now - hit < STRIKE_MS) {
+      lastStrike = hit
+      if (weather === 'storm' && !state.reduced) flashAmt = 0.6
+    }
+    flashAmt = Math.max(0, flashAmt - dt * 2.5)
+    flash.alpha = flashAmt
   })
 
   const onVisibility = () => (document.hidden ? app.ticker.stop() : app.ticker.start())

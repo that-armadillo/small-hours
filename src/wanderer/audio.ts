@@ -1,4 +1,4 @@
-import { daylight } from './atmosphere'
+import { type Weather, STRIKE_MS, daylight, strikeAt, weatherAt } from './atmosphere'
 import { Biome } from './generate'
 import type { Mode } from './pixiScene'
 
@@ -10,6 +10,8 @@ export interface SoundState {
   on: boolean
   biome: Biome
   mode: Mode
+  /** Open water close by: adds a creek. */
+  nearWater?: boolean
 }
 export interface Soundscape {
   update(s: SoundState): void
@@ -24,6 +26,39 @@ export const AMBIENCE: Record<number, { freq: number; gain: number }> = {
   [Biome.Forest]: { freq: 320, gain: 0.06 },
   [Biome.Hills]: { freq: 850, gain: 0.06 },
 }
+const WEATHER_WIND: Record<Weather, number> = { clear: 1, cloudy: 1, mist: 0.7, rain: 1.2, snow: 0.8, storm: 2 }
+/** How much each weather lets birds (and, at night, crickets) carry on. */
+const WEATHER_LIFE: Record<Weather, number> = { clear: 1, cloudy: 0.6, mist: 0.4, rain: 0, snow: 0, storm: 0 }
+const RAIN_GAIN: Partial<Record<Weather, number>> = { rain: 0.07, storm: 0.12 }
+/** Birdsong per second at full daylight in clear weather, and how loud crickets get at full night. */
+const BIRDS: Record<number, number> = { [Biome.Grass]: 0.25, [Biome.Forest]: 0.7, [Biome.Hills]: 0.06 }
+const CRICKETS: Record<number, number> = { [Biome.Grass]: 1, [Biome.Forest]: 0.7, [Biome.Hills]: 0 }
+
+export interface Mix {
+  windFreq: number
+  wind: number
+  rain: number
+  water: number
+  /** Expected chirp phrases per second. */
+  birds: number
+  crickets: number
+}
+
+/** What should be audible: pure, so each place and sky can be checked without a sound card. */
+export function mixFor(biome: Biome, nearWater: boolean, weather: Weather, light: number): Mix {
+  const a = AMBIENCE[biome] ?? AMBIENCE[Biome.Grass]
+  const night = 1 - light
+  const life = WEATHER_LIFE[weather]
+  return {
+    windFreq: a.freq * (1 - 0.35 * night), // wind is duller at night
+    wind: a.gain * WEATHER_WIND[weather],
+    rain: RAIN_GAIN[weather] ?? 0,
+    water: nearWater ? 0.05 : 0,
+    birds: (BIRDS[biome] ?? 0) * light * light * life,
+    crickets: 0.014 * (CRICKETS[biome] ?? 0) * Math.max(0, night - 0.5) * 2 * life,
+  }
+}
+
 /** Seconds between footfalls. */
 export const STEP_EVERY = { walk: 0.42, stroll: 0.8 } as const
 
@@ -61,6 +96,7 @@ export function createSoundscape(): Soundscape {
   let rig: ReturnType<typeof build> | undefined
   let state: SoundState | undefined
   let steps: ReturnType<typeof setInterval> | undefined
+  let tick: ReturnType<typeof setInterval> | undefined
 
   function build(c: AudioContext) {
     const noise = noiseBuffer(c, 2)
@@ -82,7 +118,59 @@ export function createSoundscape(): Soundscape {
     wind.connect(lowpass).connect(swell).connect(master)
     wind.start()
     lfo.start()
-    return { c, noise, master, lowpass, swell, depth, wind, lfo }
+
+    // Rain: hiss from filtered noise.
+    const rainSrc = c.createBufferSource()
+    rainSrc.buffer = noise
+    rainSrc.loop = true
+    const rainBand = c.createBiquadFilter()
+    rainBand.type = 'bandpass'
+    rainBand.frequency.value = 3200
+    rainBand.Q.value = 0.4
+    const rainGain = c.createGain()
+    rainGain.gain.value = 0
+    rainSrc.connect(rainBand).connect(rainGain).connect(master)
+    rainSrc.start(0, 0.5)
+
+    // Creek: mid-band noise whose level burbles at two unrelated rates.
+    const creekSrc = c.createBufferSource()
+    creekSrc.buffer = noise
+    creekSrc.loop = true
+    const creekBand = c.createBiquadFilter()
+    creekBand.type = 'bandpass'
+    creekBand.frequency.value = 1100
+    creekBand.Q.value = 1.2
+    const creekBurble = c.createGain()
+    creekBurble.gain.value = 0.6
+    const creekGain = c.createGain()
+    creekGain.gain.value = 0
+    for (const [hz, amt] of [[3.1, 0.25], [5.7, 0.15]]) {
+      const o = c.createOscillator()
+      const g = c.createGain()
+      o.frequency.value = hz
+      g.gain.value = amt
+      o.connect(g).connect(creekBurble.gain)
+      o.start()
+    }
+    creekSrc.connect(creekBand).connect(creekBurble).connect(creekGain).connect(master)
+    creekSrc.start(0, 1)
+
+    // Crickets: a high tone chopped fast.
+    const cricket = c.createOscillator()
+    cricket.frequency.value = 4300
+    const chop = c.createGain()
+    chop.gain.value = 0.5
+    const chopLfo = c.createOscillator()
+    chopLfo.frequency.value = 16
+    const chopDepth = c.createGain()
+    chopDepth.gain.value = 0.5
+    chopLfo.connect(chopDepth).connect(chop.gain)
+    const cricketGain = c.createGain()
+    cricketGain.gain.value = 0
+    cricket.connect(chop).connect(cricketGain).connect(master)
+    cricket.start()
+    chopLfo.start()
+    return { c, noise, master, lowpass, swell, depth, wind, lfo, rainSrc, rainGain, creekSrc, creekGain, cricket, chopLfo, cricketGain }
   }
 
   const footstep = () => {
@@ -102,19 +190,83 @@ export function createSoundscape(): Soundscape {
     src.start(t, Math.random(), 0.12)
   }
 
+  /** A short phrase of two to four rising or falling notes. Hills birds are lower and slower. */
+  const chirp = (low: boolean) => {
+    if (!rig) return
+    const { c, master } = rig
+    const t0 = c.currentTime
+    const base = (low ? 1400 : 2400) + Math.random() * (low ? 400 : 1600)
+    const dir = Math.random() < 0.5 ? 1 : -1
+    const notes = 2 + Math.floor(Math.random() * 3)
+    for (let i = 0; i < notes; i++) {
+      const t = t0 + i * (low ? 0.28 : 0.11)
+      const osc = c.createOscillator()
+      const env = c.createGain()
+      osc.frequency.setValueAtTime(base * (1 + dir * 0.08 * i), t)
+      osc.frequency.exponentialRampToValueAtTime(base * (1 + dir * 0.08 * i + 0.25), t + 0.07)
+      env.gain.setValueAtTime(0.0001, t)
+      env.gain.exponentialRampToValueAtTime(0.03, t + 0.012)
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.09)
+      osc.connect(env).connect(master)
+      osc.start(t)
+      osc.stop(t + 0.1)
+    }
+  }
+
+  /** Low rolling rumble, arriving after the flash like real thunder. */
+  const thunder = (delay: number) => {
+    if (!rig) return
+    const { c, noise, master } = rig
+    const src = c.createBufferSource()
+    src.buffer = noise
+    const low = c.createBiquadFilter()
+    low.type = 'lowpass'
+    low.frequency.value = 180
+    const env = c.createGain()
+    const t = c.currentTime + delay
+    env.gain.setValueAtTime(0.0001, t)
+    env.gain.exponentialRampToValueAtTime(0.55, t + 0.25)
+    env.gain.exponentialRampToValueAtTime(0.18, t + 1.2)
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 4.5)
+    src.connect(low).connect(env).connect(master)
+    src.start(t, Math.random(), 4.6)
+  }
+
+  let lastStrike = Date.now()
+  /** Once a second: birds by chance, and thunder for any strike that has just happened. */
+  const nature = () => {
+    if (!rig || !state?.on) return
+    const now = Date.now()
+    const weather = weatherAt(now, state.biome)
+    const mix = mixFor(state.biome, !!state.nearWater, weather, daylight(now))
+    if (Math.random() < mix.birds) chirp(state.biome === Biome.Hills)
+    if (weather === 'storm') {
+      const hit = strikeAt(now)
+      if (hit !== undefined && hit <= now && hit > lastStrike && now - hit < STRIKE_MS) {
+        lastStrike = hit
+        thunder(1.2 + Math.random() * 2.5)
+      }
+    }
+  }
   const apply = () => {
     if (!rig || !state) return
-    const { c, master, lowpass, swell, depth } = rig
+    const { c, master, lowpass, swell, depth, rainGain, creekGain, cricketGain } = rig
     const t = c.currentTime
-    const a = AMBIENCE[state.biome] ?? AMBIENCE[Biome.Grass]
-    const night = 1 - daylight(Date.now())
+    const now = Date.now()
+    const mix = mixFor(state.biome, !!state.nearWater, weatherAt(now, state.biome), daylight(now))
     master.gain.setTargetAtTime(state.on ? 1 : 0, t, 0.6)
-    lowpass.frequency.setTargetAtTime(a.freq * (1 - 0.35 * night), t, 1.5) // wind is duller at night
-    swell.gain.setTargetAtTime(a.gain, t, 1.5)
-    depth.gain.setTargetAtTime(a.gain * 0.5, t, 1.5)
-    const every = state.mode === 'rest' ? 0 : STEP_EVERY[state.mode]
+    lowpass.frequency.setTargetAtTime(mix.windFreq, t, 1.5)
+    swell.gain.setTargetAtTime(mix.wind, t, 1.5)
+    depth.gain.setTargetAtTime(mix.wind * 0.5, t, 1.5)
+    rainGain.gain.setTargetAtTime(mix.rain, t, 2)
+    creekGain.gain.setTargetAtTime(mix.water, t, 1.5)
+    cricketGain.gain.setTargetAtTime(mix.crickets, t, 2)
+  }
+
+  const syncSteps = () => {
     clearInterval(steps)
-    steps = state.on && every ? setInterval(footstep, every * 1000) : undefined
+    const every = !state || state.mode === 'rest' ? 0 : STEP_EVERY[state.mode]
+    steps = state?.on && every ? setInterval(footstep, every * 1000) : undefined
   }
 
   return {
@@ -132,6 +284,9 @@ export function createSoundscape(): Soundscape {
         }
         if (s.on) context() // resumes a suspended context
         apply()
+        syncSteps()
+        // The sky moves with the wall clock, so re-mix now and then even when nothing else changed.
+        if (!tick) tick = setInterval(() => (apply(), nature()), 1000)
       } catch {
         // WebAudio unavailable or refused: stay silent.
       }
@@ -158,9 +313,15 @@ export function createSoundscape(): Soundscape {
     },
     destroy() {
       clearInterval(steps)
+      clearInterval(tick)
+      tick = undefined
       try {
         rig?.wind.stop()
         rig?.lfo.stop()
+        rig?.rainSrc.stop()
+        rig?.creekSrc.stop()
+        rig?.cricket.stop()
+        rig?.chopLfo.stop()
         rig?.master.disconnect()
       } catch {
         // Already stopped.

@@ -63,6 +63,8 @@ export function creditSession(save: unknown, session: CompletedSession) {
 
 export interface Journey {
   biome: Biome
+  /** Open water within a couple of tiles, close enough to hear a creek or shore. */
+  nearWater: boolean
   /** Present while a destination is set, including the moment it is reached. */
   destination?: { name: string; known: boolean; type: PoiType; biome: Biome }
   arrived: boolean
@@ -71,18 +73,31 @@ export interface Journey {
   totalSteps: number
 }
 
+const WATER_HEARD = 2
+const nearWater = (region: Region, p: Point) => {
+  for (let dy = -WATER_HEARD; dy <= WATER_HEARD; dy++)
+    for (let dx = -WATER_HEARD; dx <= WATER_HEARD; dx++) {
+      const x = p.x + dx
+      const y = p.y + dy
+      if (x >= 0 && y >= 0 && x < SIZE && y < SIZE && region.tiles[tileIndex(x, y)] === Biome.Water) return true
+    }
+  return false
+}
+
 /** Where an in-progress session would have the traveler. Same maths as travel(); nothing is saved. */
 export function previewJourney(save: WandererSave, creditedMs: number): Journey {
   const region = regionFor(save)
   const out = travel(save, { id: 'preview', creditedMs }).save
   const biome = region.tiles[tileIndex(out.position.x, out.position.y)] as Biome
+  const near = nearWater(region, out.position)
   const poi = region.pois.find((p) => p.id === save.destination)
-  if (!poi) return { biome, arrived: false, stepsTaken: 0, totalSteps: 0 }
+  if (!poi) return { biome, nearWater: near, arrived: false, stepsTaken: 0, totalSteps: 0 }
   const dist = distances(region, poi)
   const at = (p: Point) => dist[tileIndex(p.x, p.y)]
   const totalSteps = at(save.position)
   return {
     biome,
+    nearWater: near,
     destination: { name: poi.name, known: out.explored[tileIndex(poi.x, poi.y)] === '1', type: poi.type, biome: poi.biome },
     arrived: at(out.position) === 0,
     stepsTaken: totalSteps - at(out.position),

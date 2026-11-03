@@ -40,8 +40,8 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
     }
   }, [])
   useEffect(() => {
-    soundscape.current?.update({ on: sound, biome: state.biome, mode: state.mode })
-  }, [sound, state.biome, state.mode]) // eslint-disable-line react-hooks/exhaustive-deps
+    soundscape.current?.update({ on: sound, biome: state.biome, mode: state.mode, nearWater: !!journey?.nearWater })
+  }, [sound, state.biome, state.mode, journey?.nearWater]) // eslint-disable-line react-hooks/exhaustive-deps
   const wasArrived = useRef(state.arrived)
   useEffect(() => {
     if (state.arrived && !wasArrived.current) soundscape.current?.arrive()
