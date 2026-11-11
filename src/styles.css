@@ -145,6 +145,12 @@ section { margin-bottom: 2.5rem; }
 .map-tip.below { transform: translate(-50%, 18px); }
 .map-controls { position: absolute; top: 0.6rem; right: 0.6rem; display: grid; gap: 0.35rem; }
 .map-controls button { width: 2.75rem; height: 2.75rem; padding: 0; display: grid; place-items: center; font-size: 1.1rem; }
+/* Touch users pinch to zoom, so the buttons fold away behind a chevron there. */
+.map-controls-toggle { display: none !important; }
+@media (max-width: 640px), (pointer: coarse) {
+  .map-controls-toggle { display: grid !important; }
+  .map-controls[data-open='false'] button:not(.map-controls-toggle) { display: none; }
+}
 .map-placeholder { border: 1px dashed var(--line); border-radius: var(--radius); padding: 2.5rem 1rem; text-align: center; }
 
 .sessions, .bars, .category-list { list-style: none; padding: 0; margin: 0; }
