@@ -66,6 +66,7 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
   const [view, setView] = useState<View>()
   const [hover, setHover] = useState<string>()
   const [focus, setFocus] = useState<string>()
+  const [controlsOpen, setControlsOpen] = useState(false) // only collapsible on touch/narrow screens, see styles.css
   const active = hover ?? focus
   const ready = !!view // canvases only mount once the view exists
   const sizeRef = useRef(size)
@@ -298,7 +299,17 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
           </div>
         )}
 
-        <div className="map-controls">
+        <div className="map-controls" data-open={controlsOpen}>
+          <button
+            className="map-controls-toggle"
+            aria-label={controlsOpen ? 'Hide map controls' : 'Show map controls'}
+            aria-expanded={controlsOpen}
+            onClick={() => setControlsOpen((o) => !o)}
+          >
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" style={{ transform: controlsOpen ? 'rotate(180deg)' : undefined }}>
+              <path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
           <button aria-label="Zoom in" onClick={() => zoomBy(1.4)}>+</button>
           <button aria-label="Zoom out" onClick={() => zoomBy(1 / 1.4)}>−</button>
           <button aria-label="Centre on your traveler" onClick={() => size && glide(home(size))}>◎</button>
