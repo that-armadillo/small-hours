@@ -51,6 +51,20 @@ export function ActiveSessionView({ active, onFinished }: Props) {
     }
   }, [touch])
 
+  // Space pauses and resumes, unless a control or dialog has the keyboard (they use Space themselves).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
+      const t = e.target instanceof Element ? e.target : document.body
+      if (t.closest('button, input, textarea, select, a, dialog, [tabindex]') || document.querySelector('dialog[open]')) return
+      e.preventDefault()
+      const a = useStore.getState().active
+      if (a) (isPaused(a) ? resume : pause)()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [pause, resume])
+
   useEffect(() => {
     document.title = `${paused ? 'Paused · ' : ''}${clock(elapsed)} · Small Hours`
   }, [paused, elapsed])
@@ -68,7 +82,7 @@ export function ActiveSessionView({ active, onFinished }: Props) {
         </>
       )}
       <div className="session-ui">
-        {!immersive && (
+        {!immersive && (active.categoryId || active.description) && (
           <p className="session-label">
             {categoryName(active.categoryId)}
             {active.description && <span className="muted"> · {active.description}</span>}
@@ -89,7 +103,11 @@ export function ActiveSessionView({ active, onFinished }: Props) {
           <button className="ghost" onClick={() => setImmersive(false)}>Show details</button>
         ) : (
           <>
-            {paused ? <button className="primary" onClick={resume}>Resume</button> : <button onClick={pause}>Pause</button>}
+            {paused ? (
+              <button className="primary" aria-keyshortcuts="Space" title="Resume (Space)" onClick={resume}>Resume</button>
+            ) : (
+              <button aria-keyshortcuts="Space" title="Pause (Space)" onClick={pause}>Pause</button>
+            )}
             <button onClick={end}>End session</button>
             {Scene && (
               <button className="sound-toggle" aria-label="Sound" aria-pressed={sound} onClick={() => setSound(!sound)}>
@@ -124,7 +142,8 @@ function Recovery({ active, now, onFinish }: { active: ActiveSession; now: numbe
   const { creditUpTo, resume } = useStore.getState()
   const ref = useRef<HTMLDialogElement>(null)
   const maxMin = Math.floor(creditedMs(active, now) / 60_000)
-  const [minutes, setMinutes] = useState(() => Math.round(creditedMs(active, active.lastSeenAt) / 60_000))
+  const [text, setText] = useState(() => String(Math.round(creditedMs(active, active.lastSeenAt) / 60_000)))
+  const minutes = Math.min(maxMin, Math.max(0, Math.round(Number(text)) || 0))
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal()
   }, [])
@@ -146,8 +165,10 @@ function Recovery({ active, now, onFinish }: { active: ActiveSession; now: numbe
           type="number"
           min={0}
           max={maxMin}
-          value={minutes}
-          onChange={(e) => setMinutes(Math.min(maxMin, Math.max(0, Number(e.target.value) || 0)))}
+          value={text}
+          aria-label="Minutes to count"
+          onChange={(e) => setText(e.target.value)}
+          onBlur={() => setText(String(minutes))}
         />
         <span>minutes (up to {maxMin})</span>
       </label>

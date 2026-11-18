@@ -33,7 +33,7 @@ export function tale(type: PoiType, poiId: string, character?: Character): strin
   for (const ch of poiId) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0
   // Mix the bits first: with a multiplier of 31, the low bits only track the id's character sum.
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0
-  h ^= h >>> 13
+  h = (h ^ (h >>> 13)) >>> 0 // `^=` alone makes h signed again, and a negative h picked no line at all
   const lines = character && h % 3 === 0 ? COUNTRY_TALES[character] : TALES[type]
   return lines[Math.floor(h / 3) % lines.length]
 }

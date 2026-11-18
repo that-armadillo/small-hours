@@ -1,3 +1,4 @@
+import { duration } from '../format'
 import type { CompletedSession } from '../session/engine'
 import { Biome, type PointOfInterest, type PoiType, type Point, type Region, SIZE, distances, tileIndex } from './generate'
 import { recordArrival } from './journal'
@@ -44,6 +45,12 @@ export function travel(save: WandererSave, session: Pick<CompletedSession, 'id' 
   const arrived = taken === path.length
   const events = taken ? [`Your traveler walked ${taken} ${taken === 1 ? 'tile' : 'tiles'}.`] : []
   if (arrived) events.push(`You reached ${poi.name}.`)
+  else {
+    // Say how the trip stands, so a short session still shows where it got the traveler.
+    const known = explored[tileIndex(poi.x, poi.y)] === '1'
+    const leftMs = path.length * MS_PER_TILE - total
+    events.push(`About ${duration(leftMs)} of walking left to ${known ? poi.name : rumour(poi.biome)}.`)
+  }
   const next: WandererSave = {
     ...base,
     position: { x, y },
@@ -66,7 +73,7 @@ export interface Journey {
   /** Open water within a couple of tiles, close enough to hear a creek or shore. */
   nearWater: boolean
   /** Present while a destination is set, including the moment it is reached. */
-  destination?: { name: string; known: boolean; type: PoiType; biome: Biome }
+  destination?: { id: string; name: string; known: boolean; type: PoiType; biome: Biome }
   arrived: boolean
   /** Tiles walked so far, and the length of the whole trip from the saved position. */
   stepsTaken: number
@@ -98,7 +105,7 @@ export function previewJourney(save: WandererSave, creditedMs: number): Journey 
   return {
     biome,
     nearWater: near,
-    destination: { name: poi.name, known: out.explored[tileIndex(poi.x, poi.y)] === '1', type: poi.type, biome: poi.biome },
+    destination: { id: poi.id, name: poi.name, known: out.explored[tileIndex(poi.x, poi.y)] === '1', type: poi.type, biome: poi.biome },
     arrived: at(out.position) === 0,
     stepsTaken: totalSteps - at(out.position),
     totalSteps,

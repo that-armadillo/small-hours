@@ -10,6 +10,8 @@ import { startAllowed, worlds } from './worlds'
 export interface ActivityCategory {
   id: string
   name: string
+  /** Hidden from the pickers, but past sessions keep their name. Added in store v4. */
+  archived?: boolean
 }
 
 const defaultCategories: ActivityCategory[] = [
@@ -42,6 +44,7 @@ interface Actions {
   setPrefs(patch: Partial<Prefs>): void
   addCategory(name: string): string
   renameCategory(id: string, name: string): void
+  setArchived(id: string, archived: boolean): void
 }
 
 const STORAGE_KEY = 'small-hours'
@@ -98,6 +101,22 @@ export const useStore = create<Data & Actions>()(
         },
         renameCategory: (id, name) =>
           set((s) => ({ categories: s.categories.map((c) => (c.id === id ? { ...c, name } : c)) })),
+        setArchived: (id, archived) =>
+          set((s) => {
+            const item = s.categories.find((c) => c.id === id)
+            if (!item) return s
+            const { archived: _, ...rest } = item
+            // Archived ones live at the end, so the active ones stay a prefix and reorder by plain index.
+            const list = s.categories.filter((c) => c.id !== id)
+            const firstArchived = list.findIndex((c) => c.archived)
+            if (archived) list.push({ ...rest, archived: true })
+            else list.splice(firstArchived < 0 ? list.length : firstArchived, 0, rest)
+            return {
+            categories: list,
+            // An archived category can't stay the Start screen's default.
+            prefs: archived && s.prefs.categoryId === id ? { ...s.prefs, categoryId: undefined } : s.prefs,
+            }
+          }),
       }
     },
     {

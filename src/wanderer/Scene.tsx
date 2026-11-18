@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bar, duration } from '../components'
 import { reducedMotion } from '../motion'
 import { useStore } from '../store'
 import type { SceneProps } from '../worlds'
 import type { Scene, SceneState } from './pixiScene'
-import { MS_PER_TILE, isSave } from './save'
+import { MS_PER_TILE, isSave, regionFor } from './save'
 import { type Soundscape, createSoundscape } from './audio'
 import { paletteFor } from './cosmetics'
 import { Biome } from './generate'
+import { tale } from './lore'
 import { previewJourney, rumour } from './travel'
+
+const ARRIVAL_CARD_MS = 9000
 
 export function WandererScene({ session, elapsedMs, paused, immersive, hud }: SceneProps) {
   const raw = useStore((s) => s.worldSaves[session.worldId])
@@ -43,10 +46,26 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
     soundscape.current?.update({ on: sound, biome: state.biome, mode: state.mode, nearWater: !!journey?.nearWater })
   }, [sound, state.biome, state.mode, journey?.nearWater]) // eslint-disable-line react-hooks/exhaustive-deps
   const wasArrived = useRef(state.arrived)
+  // The arrival card shows when the traveler gets there during this session, then gives the scene back.
+  const [arrivalCard, setArrivalCard] = useState(false)
   useEffect(() => {
-    if (state.arrived && !wasArrived.current) soundscape.current?.arrive()
+    if (state.arrived && !wasArrived.current) {
+      soundscape.current?.arrive()
+      setArrivalCard(true)
+      const id = setTimeout(() => setArrivalCard(false), ARRIVAL_CARD_MS)
+      wasArrived.current = true
+      return () => clearTimeout(id)
+    }
     wasArrived.current = state.arrived
   }, [state.arrived])
+
+  // One soft bell when the planned time is up. Not on a reload of a session that was already past it.
+  const planReached = session.plannedMs !== undefined && elapsedMs >= session.plannedMs
+  const wasReached = useRef(planReached)
+  useEffect(() => {
+    if (planReached && !wasReached.current) soundscape.current?.bell()
+    wasReached.current = planReached
+  }, [planReached])
 
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<Scene>(undefined)
@@ -83,9 +102,17 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
   const toGo = `${duration(toGoMs)} of walking to go` + (sessionLeftMs !== undefined && toGoMs > sessionLeftMs ? ', more than this session' : '')
   const name = journey?.destination?.known ? journey.destination.name : journey?.destination ? rumour(journey.destination.biome) : 'somewhere unexplored'
 
+  const place = journey?.destination
   return (
     <>
       <div className="scene" aria-hidden="true" ref={host} />
+      {arrivalCard && place && save && (
+        <div className="arrival-card" role="status">
+          <span className="eyebrow">You reached</span>
+          <strong>{place.name}</strong>
+          <span className="muted">{tale(place.type, place.id, regionFor(save).character)}</span>
+        </div>
+      )}
       {!immersive && (journey?.destination || hud) && (
         <div className="hud">
           {journey?.destination && (

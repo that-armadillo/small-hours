@@ -139,9 +139,12 @@ section { margin-bottom: 2.5rem; }
 .poi-label { position: absolute; top: 100%; margin-top: 2px; white-space: nowrap; font-size: 0.75rem; color: var(--text); text-shadow: 0 1px 3px #000, 0 0 6px #000; pointer-events: none; }
 .map-tip {
   position: absolute; transform: translate(-50%, calc(-100% - 18px)); display: grid; gap: 1px; text-align: center;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0.4rem 0.75rem; pointer-events: none; white-space: nowrap;
+  background: rgb(38 37 64 / 0.94); backdrop-filter: blur(10px); border: 1px solid var(--glass-line); border-radius: 12px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.4); padding: 0.45rem 0.8rem; pointer-events: none;
+  /* Never wider than the space the position clamp in Panel.tsx leaves (110px either side), so it can't spill off a phone. */
+  width: max-content; max-width: 216px; text-wrap: balance; line-height: 1.35;
 }
-.map-tip .tip-tale { white-space: normal; max-width: 12rem; justify-self: center; }
+.map-tip .tip-tale { font-style: italic; }
 .map-tip.below { transform: translate(-50%, 18px); }
 .map-controls { position: absolute; top: 0.6rem; right: 0.6rem; display: grid; gap: 0.35rem; }
 .map-controls button { width: 2.75rem; height: 2.75rem; padding: 0; display: grid; place-items: center; font-size: 1.1rem; }
@@ -231,7 +234,12 @@ ul.chips .chip { cursor: default; }
 .map-overlay .actions { margin-top: 0.75rem; }
 .session-ui { position: relative; transform: translateY(-3rem); text-align: center; padding: 16px; max-width: 560px; }
 .session-label { font-size: 1.1rem; margin: 0; }
-.timer { font-size: clamp(3.5rem, 14vw, 7rem); font-variant-numeric: tabular-nums; margin: 0.25rem 0; font-weight: 300; }
+.timer { font-size: clamp(3.5rem, 14vw, 7rem); font-variant-numeric: tabular-nums; margin: 0.25rem 0; font-weight: 300;
+  /* Clouds drift behind the timer; a soft halo keeps the digits readable over white. */
+  text-shadow: 0 0 2px rgb(20 18 40 / 0.55), 0 2px 18px rgb(20 18 40 / 0.6); }
+.session-label, .session-ui > .muted { text-shadow: 0 1px 8px rgb(20 18 40 / 0.7); }
+/* A faint disc behind the ring so the time stays legible whatever passes behind it. */
+.timer-ring.has-ring::before { content: ''; position: absolute; inset: 6%; border-radius: 50%; background: radial-gradient(rgb(27 26 46 / 0.32), rgb(27 26 46 / 0.12) 70%, transparent); }
 .timer-ring { position: relative; display: grid; place-items: center; }
 .timer-ring.has-ring { width: clamp(11rem, 44vw, 15rem); aspect-ratio: 1; margin: 0 auto; }
 .timer-ring .timer { font-size: clamp(2.4rem, 9vw, 3.75rem); margin: 0; }
@@ -247,13 +255,22 @@ ul.chips .chip { cursor: default; }
 .meter-fill { height: 100%; background: var(--accent-grad); border-radius: 2px; transition: width 1.1s linear; }
 [data-reduce-motion] .meter-fill { transition: none; }
 
-.summary { max-width: 480px; margin: 0 auto; padding: 5rem 16px; text-align: center; }
-.summary h2 { font-size: 1.6rem; color: var(--text); }
+.summary { position: relative; isolation: isolate; max-width: 480px; margin: 0 auto; padding: 5rem 16px; text-align: center; }
+.summary .stars { top: 0; bottom: auto; height: 26rem; }
+.summary h2 { font-size: clamp(1.6rem, 5vw, 2rem); color: var(--text); margin: 0; }
+.summary-time { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; margin: 0.75rem 0 1.5rem; }
+.summary-time strong { font-size: clamp(2.6rem, 10vw, 3.5rem); font-weight: 300; line-height: 1.1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.summary > .muted { margin: 1.5rem 0; }
 .summary dl { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 1.25rem; text-align: left; background: var(--glass); border: 1px solid var(--glass-line); box-shadow: var(--shadow); padding: 1.25rem; border-radius: var(--radius); }
 .summary dt { color: var(--muted); }
 .summary dd { margin: 0; }
-.summary-events { list-style: none; margin: 1rem 0 0; padding: 0; color: var(--accent); }
-.summary-events li { margin-bottom: 0.25rem; }
+.summary-events { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.5rem; text-align: left; }
+.summary-events li { display: flex; gap: 0.6rem; align-items: baseline; padding: 0.65rem 1rem; border-radius: var(--radius);
+  background: rgb(242 184 128 / 0.08); border: 1px solid rgb(242 184 128 / 0.22); animation: pop-in 0.35s ease backwards; }
+.summary-events li::before { content: '✦'; color: var(--accent); font-size: 0.8rem; }
+.summary-events li:nth-child(2) { animation-delay: 0.1s; }
+.summary-events li:nth-child(3) { animation-delay: 0.2s; }
+.summary-events li:nth-child(n + 4) { animation-delay: 0.3s; }
 
 .dialog { background: rgb(38 37 64 / 0.94); backdrop-filter: blur(16px); color: var(--text); border: 1px solid var(--glass-line); box-shadow: 0 24px 60px rgb(0 0 0 / 0.5); border-radius: 22px; max-width: 440px; padding: 1.5rem; }
 .dialog::backdrop { background: rgb(10 10 20 / 0.6); backdrop-filter: blur(3px); }
@@ -352,3 +369,68 @@ button.text.back { margin: 0 0 0.75rem -0.5rem; }
 .settings-cards .card > button { align-self: flex-start; }
 .settings-cards .actions { justify-content: flex-start; }
 @media (max-width: 640px) { .settings-cards { grid-template-columns: 1fr; } }
+
+.start-destination { margin: 0 0 1.75rem; color: var(--muted); }
+.start-destination strong { color: var(--accent); }
+.start .back { display: inline-block; }
+
+/* Arrival: a quiet card over the scene for a few seconds when the traveler reaches the place. */
+.arrival-card { position: absolute; z-index: 1; top: 14%; left: 50%; transform: translateX(-50%); width: min(340px, calc(100vw - 32px));
+  display: grid; gap: 0.2rem; text-align: center; padding: 1rem 1.25rem; border-radius: var(--card-radius);
+  background: rgb(27 26 46 / 0.72); backdrop-filter: blur(12px); border: 1px solid rgb(242 184 128 / 0.35); box-shadow: 0 18px 44px rgb(0 0 0 / 0.4);
+  animation: arrival 9s ease forwards; pointer-events: none; }
+.arrival-card .eyebrow { margin: 0; color: var(--accent); font-size: 0.75rem; }
+.arrival-card strong { font-size: 1.3rem; font-weight: 600; }
+.arrival-card .muted { font-size: 0.9rem; font-style: italic; }
+@keyframes arrival { 0% { opacity: 0; transform: translate(-50%, 10px); } 8%, 85% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
+/* When the planned time is reached the ring glows once. */
+.timer-ring.is-done .ring { animation: ring-glow 2.4s ease; }
+@keyframes ring-glow { 0% { filter: none; } 30% { filter: drop-shadow(0 0 10px rgb(242 184 128 / 0.9)); } 100% { filter: none; } }
+
+/* Archive: a quiet per-row action, and archived categories listed with a way back. */
+button.text.quiet { color: var(--muted); font-size: 0.85rem; }
+button.text.quiet:hover:not(:disabled) { color: var(--accent); }
+.archived { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--glass-line); }
+.archived .status-label { display: block; margin: 0 0 0.25rem; font-weight: 600; }
+.archived .muted { margin: 0; }
+.archived-chip { display: inline-flex; align-items: center; gap: 0.25rem; padding-right: 0.3rem; color: var(--muted); }
+.archived-chip button.text { min-height: 32px; padding: 0.2rem 0.5rem; font-size: 0.85rem; }
+
+/* Home: the way back into the last journey, above the world list. */
+.continue { display: grid; grid-template-columns: 9rem 1fr auto; align-items: center; gap: 1.25rem; padding: 0.75rem 1.25rem 0.75rem 0.75rem; margin: -1rem 0 2.5rem; }
+.continue-art { padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: none; }
+.continue-art .world-art { aspect-ratio: 16 / 10; }
+.continue-text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.continue-text .eyebrow { margin: 0 0 0.2rem; font-size: 0.75rem; }
+.continue-text strong { font-size: 1.15rem; font-weight: 600; }
+.continue-actions { display: flex; align-items: center; gap: 0.5rem; }
+@media (max-width: 640px) {
+  .continue { grid-template-columns: 5.5rem 1fr; gap: 0.9rem; padding: 0.75rem; }
+  .continue-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  .continue-actions .primary { flex: 1; }
+}
+
+/* History: seven soft columns for the week, then sessions grouped under their day. */
+.week { list-style: none; margin: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.5rem; padding: 1rem 1rem 0.8rem; }
+.week li { display: grid; grid-template-rows: auto 7rem auto; justify-items: center; gap: 0.35rem; min-width: 0; }
+.week-value { font-size: 0.72rem; color: var(--muted); white-space: nowrap; min-height: 1.1em; }
+.week-track { position: relative; width: min(2.25rem, 100%); height: 100%; border-radius: 10px; background: rgb(255 255 255 / 0.04); overflow: hidden; }
+.week-fill { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 10px; background: linear-gradient(#7a6bb0, #5a4f8c); transition: height 0.6s ease; }
+.week .is-today .week-fill { background: var(--accent-grad); }
+.week-day { font-size: 0.75rem; color: var(--muted); }
+.week .is-today .week-day { color: var(--accent); font-weight: 600; }
+@media (max-width: 480px) { .week { gap: 0.25rem; padding: 0.9rem 0.6rem 0.7rem; } .week-value { font-size: 0.62rem; } }
+.days { display: grid; gap: 1.25rem; }
+.day-head { display: flex; justify-content: space-between; margin: 0; padding-bottom: 0.35rem; font-size: 0.95rem; font-weight: 600; border-bottom: 1px solid var(--glass-line); }
+.day-head .muted { font-weight: 400; font-size: 0.85rem; }
+.day .sessions li:last-child { border-bottom: 0; }
+
+/* Installed full-screen on a phone, keep clear of the notch and the home indicator. */
+header { padding-top: max(1.25rem, env(safe-area-inset-top)); }
+.shell { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+.hud { top: max(1rem, env(safe-area-inset-top)); }
+.session-bar { bottom: max(1.25rem, calc(env(safe-area-inset-bottom) + 0.5rem)); }
+/* Category rows: the name field gives way so the Archive action always fits. */
+.category-list { justify-content: stretch; max-width: 460px; }
+.category-list input { flex: 1; min-width: 0; width: auto; }
+.category-list button.text.quiet { flex: none; }

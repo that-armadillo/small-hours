@@ -15,20 +15,8 @@ export function Bar({ label, value, max, valueText }: { label: string; value: nu
   )
 }
 
-const pad = (n: number) => String(n).padStart(2, '0')
-
-export function clock(ms: number) {
-  const t = Math.floor(ms / 1000)
-  const h = Math.floor(t / 3600)
-  return h ? `${h}:${pad(Math.floor(t / 60) % 60)}:${pad(t % 60)}` : `${pad(Math.floor(t / 60))}:${pad(t % 60)}`
-}
-
-export function duration(ms: number) {
-  if (ms < 1000) return '0 min'
-  if (ms < 60_000) return `${Math.round(ms / 1000)} sec`
-  const m = Math.round(ms / 60_000)
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${pad(m % 60)}m`
-}
+export { clock, duration } from './format'
+import { duration } from './format'
 
 export const totalMs = (sessions: CompletedSession[]) => sessions.reduce((t, s) => t + s.creditedMs, 0)
 
@@ -52,7 +40,8 @@ export function useNow() {
   return now
 }
 
-export function SessionList({ sessions }: { sessions: CompletedSession[] }) {
+/** `when` picks what each row shows beside the length: the day (default) or, inside a day's group, the time. */
+export function SessionList({ sessions, when = 'date' }: { sessions: CompletedSession[]; when?: 'date' | 'time' }) {
   const categoryName = useCategoryName()
   if (!sessions.length) return <p className="muted">Nothing here yet. Your first session will appear here.</p>
   return (
@@ -64,7 +53,10 @@ export function SessionList({ sessions }: { sessions: CompletedSession[] }) {
             {s.description && <span className="muted"> · {s.description}</span>}
           </span>
           <span className="muted">
-            {new Date(s.endedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · {duration(s.creditedMs)}
+            {when === 'time'
+              ? new Date(s.endedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+              : new Date(s.endedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}{' '}
+            · {duration(s.creditedMs)}
           </span>
         </li>
       ))}

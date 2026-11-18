@@ -17,6 +17,8 @@ export interface Soundscape {
   update(s: SoundState): void
   /** A short chime for reaching a place. */
   arrive(): void
+  /** One soft, low bell when the session's planned time is up. */
+  bell(): void
   destroy(): void
 }
 
@@ -306,6 +308,27 @@ export function createSoundscape(): Soundscape {
           osc.connect(env).connect(master)
           osc.start(t + i * 0.18)
           osc.stop(t + i * 0.18 + 1.5)
+        }
+      } catch {
+        // Silent on failure.
+      }
+    },
+    bell() {
+      try {
+        if (!rig || !state?.on) return
+        const { c, master } = rig
+        const t = c.currentTime
+        // A bell is a fundamental plus a few inharmonic partials that fade faster than it does.
+        for (const [ratio, gain, decay] of [[1, 0.1, 3.2], [2.76, 0.035, 1.6], [5.4, 0.015, 0.8]] as const) {
+          const osc = c.createOscillator()
+          const env = c.createGain()
+          osc.frequency.value = 392 * ratio
+          env.gain.setValueAtTime(0.0001, t)
+          env.gain.exponentialRampToValueAtTime(gain, t + 0.02)
+          env.gain.exponentialRampToValueAtTime(0.0001, t + decay)
+          osc.connect(env).connect(master)
+          osc.start(t)
+          osc.stop(t + decay + 0.1)
         }
       } catch {
         // Silent on failure.

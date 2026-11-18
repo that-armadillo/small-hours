@@ -41,6 +41,13 @@ describe('travel', () => {
     expect(events.some((e) => e.includes(poi.name))).toBe(true)
   })
 
+  it('says how much walking is left when the session ends short of the destination', () => {
+    const { save, poi, away } = setup()
+    const { events } = travel(save, session('a', 2, 20_000))
+    expect(events).toContain(`About ${away - 2} min of walking left to ${rumour(poi.biome)}.`)
+    expect(travel(save, session('b', away)).events.some((e) => e.includes('left to'))).toBe(false)
+  })
+
   it('banks the time when there is no destination', () => {
     const { save } = setup()
     const out = travel({ ...save, destination: undefined }, session('a', 5)).save
@@ -75,7 +82,7 @@ describe('previewJourney', () => {
     const { save, poi, away } = setup()
     const j = previewJourney(save, (away + 5) * MS_PER_TILE)
     expect(j).toMatchObject({ arrived: true, stepsTaken: away })
-    expect(j.destination).toEqual({ name: poi.name, known: true, type: poi.type, biome: poi.biome })
+    expect(j.destination).toEqual({ id: poi.id, name: poi.name, known: true, type: poi.type, biome: poi.biome })
   })
 
   it('has no destination when none is chosen', () => {

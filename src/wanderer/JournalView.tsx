@@ -46,7 +46,7 @@ export function WandererJournal() {
         <details name="journal">
           <summary>Keepsakes <span className="muted">{s.keepsakes}/{s.keepsakeKinds}</span></summary>
           <ul className="sessions">
-            {have.map((t) => <li key={t}><span>{KEEPSAKES[t]}</span><span className="muted">{t.replace('-', ' ')}</span></li>)}
+            {have.map((t) => <li key={t}><span>{KEEPSAKES[t]}</span><span className="muted">{t.replaceAll('-', ' ')}</span></li>)}
             {!have.length && <li className="muted">Each kind of place gives one keepsake the first time you reach it.</li>}
           </ul>
         </details>

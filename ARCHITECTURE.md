@@ -10,9 +10,10 @@ src/
   store.ts            App state + persistence (Zustand `persist` → localStorage, schema version 3, `migrate.ts`; `prefs.ts` holds the settings shape)
   worlds.tsx          World registry (name, art, optional Panel). Shared code only knows worlds through this list
   wanderer/           Wanderer: generate.ts (seeded region, pure + tested), save.ts (progress), Panel.tsx (interactive map), mapRender.ts (canvas art), viewport.ts (pan/zoom maths), travel.ts (credit + live journey preview), Scene.tsx + pixiScene.ts (session scene)
-  components.tsx      Shared UI bits and formatting helpers
+  components.tsx      Shared UI bits (format.ts holds the pure time formatters, so world code can use them)
+  history.ts          Pure day maths for History: last 7 days, sessions grouped by day
   views/              Home (world hub), WorldHome, StartSession, ActiveSession (+ recovery), Summary, History, Settings
-  App.tsx             Application shell and navigation
+  App.tsx             Application shell and navigation (route.ts: views live in the URL hash, so refresh and Back work)
 ```
 
 ## Decisions
@@ -30,7 +31,7 @@ src/
 
 - **Sky is wall-clock, not credited time.** `atmosphere.ts` derives light (20 min day) and weather (7 min slots, seeded) purely from `Date.now()`; the weather odds depend on the biome underfoot (`WEATHER_ODDS`: rain common in forest, snow on hills, storms rare everywhere, lightning strikes from `strikeAt` shared by the flash and the thunder), so it is deterministic, never pauses, and has no effect on travel. A rest in the scene turns into a camp after 60 s (tracked inside `pixiScene.ts`, presentation only).
 
-- **Store migrations.** `migrate.ts` holds `STORE_VERSION` (2) and a `migrate(persisted, version)` chain with one step per version. v1 → v2 is a no-op that keeps all data. Add a step there, with a test, whenever the stored shape changes. World saves are migrated by their own world, not here.
+- **Store migrations.** `migrate.ts` holds `STORE_VERSION` (4; v4 lets categories carry `archived: true`, a no-op step) and a `migrate(persisted, version)` chain with one step per version. v1 → v2 is a no-op that keeps all data. Add a step there, with a test, whenever the stored shape changes. World saves are migrated by their own world, not here.
 - **Journal lives in the Wanderer save.** `journal.ts` appends one entry (place id/name/type/biome, session end date, credited time, session id) when `travel` arrives somewhere. It skips a place or session already recorded, on top of the `lastSessionId` guard, so re-finishing never duplicates. The field is optional, so older saves stay valid with no migration; a malformed journal makes `isSave` fail and the save is left untouched.
 - **Cosmetics are derived, never earned by speed.** `cosmetics.ts`: each land biome unlocks one cloak palette once the journal has an arrival in it. Only the chosen id is saved (`palette`); an unlocked-ness check falls back to the default. The cloak picker is a modal on the world page; its preview draws the same `sprite.ts` frames as the scene. Palettes touch colours only (`pixiScene.ts` traveler frames, map dot), never travel, rewards or progress.
 - **A session needs a destination.** Worlds may expose `canStart(save)` / `startBlockedHint` (`worlds.tsx`); `StartSession` and the World page's Start button honour it via `startAllowed`. Wanderer allows a start only while a not-yet-reached destination is saved (`travel.canStart`): picking a place on the map sets it, arriving clears it, and a first-ever session has none, so the map comes first. 'Until I arrive' is the default length.
@@ -54,6 +55,8 @@ src/
   - [ ] Save migrations (done: store `migrate` scaffold; next: real steps as shapes change)
   - [ ] Background-session recovery, performance, accessibility pass
   - [ ] Save import/export (done: Settings > Data, replace-on-import via `src/saveFile.ts`, excludes the session in progress), more complete settings (done: Reduce motion follow/reduce/full via `src/motion.ts` and `<html data-reduce-motion>`; default activity and duration for the Start screen; all in `prefs`, exported with the save), optional YouTube integration
+- **Categories are archived, never deleted.** Archived ones are hidden from the pickers but keep their names for History; they sit at the end of the list so the active ones reorder by plain index.
+- **Installable.** `public/manifest.webmanifest` and pixel-art icons drawn by `scripts/make-icons.py` (no dependencies; rerun it to change the icon). No service worker yet, so there is no offline mode.
 - **Rewards are derived, never stored.** `rewards.ts` computes spotted places (explored mask), keepsakes (one per place kind, from the journal), achievements and stats from the save, so nothing needs a migration and nothing can be granted twice. `travel` appends `rewardEvents(before, after)` to its events, which the session summary already shows. Achievements are milestones only: no streaks, no penalties.
 - **Region character.** `generateRegion` derives a name ("The Quiet Meadows") and one of four characters from the seed, on its own random stream. A character's favoured place kinds are weighted 3x. Shown in the map status line and the Journal header; about a third of place tales are a line about the country instead (`tale(type, id, character)`). Nothing stored.
 - **Place names and lore.** `generate.ts` names places in two shapes ("The Hollow Watchtower", "Watchtower of the Reeds"). `lore.ts` gives each place one line (`tale(type, poiId)`), chosen from the place id and never stored, shown in the map tooltip and the Journal. Adding or editing lines needs no migration.
