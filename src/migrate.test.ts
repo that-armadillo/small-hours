@@ -11,7 +11,7 @@ const v1 = {
 
 describe('migrate', () => {
   it('carries a v1 blob to the current version without losing data', () => {
-    expect(STORE_VERSION).toBe(3)
+    expect(STORE_VERSION).toBe(4)
     expect(migrate(v1, 1)).toEqual({ ...v1, prefs: DEFAULT_PREFS })
   })
 
@@ -24,6 +24,11 @@ describe('migrate', () => {
   it('repairs bad prefs field by field', () => {
     const bad = { ...v1, prefs: { motion: 'sideways', categoryId: 7, duration: 12 } }
     expect(migrate(bad, 2)).toEqual({ ...v1, prefs: DEFAULT_PREFS })
+  })
+
+  it('keeps a v3 blob as it is, archived categories included', () => {
+    const v3 = { ...v1, categories: [...v1.categories, { id: 'old', name: 'Old', archived: true }], prefs: DEFAULT_PREFS }
+    expect(migrate(v3, 3)).toEqual(v3)
   })
 
   it('leaves a current-version blob untouched', () => {

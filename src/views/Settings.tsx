@@ -7,7 +7,10 @@ import { useStore } from '../store'
 const HOLD_MS = 3000
 
 export function Settings() {
-  const categories = useStore((s) => s.categories)
+  const all = useStore((s) => s.categories)
+  const categories = all.filter((c) => !c.archived)
+  const archived = all.filter((c) => c.archived)
+  const setArchived = useStore((s) => s.setArchived)
   const renameCategory = useStore((s) => s.renameCategory)
   const moveCategory = useStore((s) => s.moveCategory)
   const sound = useStore((s) => s.sound)
@@ -60,7 +63,7 @@ export function Settings() {
             {editing ? 'Done' : 'Edit'}
           </button>
         </div>
-        <p className="muted small">Every category counts equally. Rename and reorder them to fit your life.</p>
+        <p className="muted small">Every category counts equally. Rename, reorder or archive them to fit your life.</p>
         {!editing && (
           <ul className="chips">
             {categories.map((c) => <li key={c.id} className="chip">{c.name}</li>)}
@@ -82,7 +85,7 @@ export function Settings() {
                       const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
                       if (!delta) return
                       e.preventDefault()
-                      moveCategory(c.id, i + delta)
+                      moveCategory(c.id, Math.min(categories.length - 1, i + delta)) // never past the active ones
                     }}
                   >
                     <svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true">
@@ -99,10 +102,27 @@ export function Settings() {
                     }}
                     onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                   />
+                  <button className="text quiet" aria-label={`Archive ${c.name}`} disabled={categories.length <= 1} onClick={() => setArchived(c.id, true)}>
+                    Archive
+                  </button>
                 </li>
               ))}
             </ul>
             <AddCategory />
+            {archived.length > 0 && (
+              <div className="archived">
+                <h3 className="status-label">Archived</h3>
+                <p className="muted small">Hidden when you start a session. Past sessions keep their names.</p>
+                <ul className="chips">
+                  {archived.map((c) => (
+                    <li key={c.id} className="chip archived-chip">
+                      {c.name}
+                      <button className="text" aria-label={`Restore ${c.name}`} onClick={() => setArchived(c.id, false)}>Restore</button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </>
         )}
       </section>

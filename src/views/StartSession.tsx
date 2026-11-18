@@ -5,7 +5,8 @@ import { useStore } from '../store'
 import { type WorldDefinition, startAllowed } from '../worlds'
 
 export function StartSession({ world, onCancel }: { world: WorldDefinition; onCancel: () => void }) {
-  const categories = useStore((s) => s.categories)
+  const all = useStore((s) => s.categories)
+  const categories = all.filter((c) => !c.archived)
   const startSession = useStore((s) => s.startSession)
   const prefs = useStore((s) => s.prefs)
   const [categoryId, setCategoryId] = useState(() => categories.find((c) => c.id === prefs.categoryId)?.id)
@@ -17,10 +18,20 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
   const [duration, setDuration] = useState<number | 'open' | 'custom' | 'goal'>(
     prefs.duration === 'goal' ? (goalMs !== undefined ? 'goal' : 'open') : prefs.duration,
   )
-  const [customMin, setCustomMin] = useState(30)
+  // Kept as typed, so the field can be cleared and retyped; the number used is read from it.
+  const [customText, setCustomText] = useState('30')
+  const customMin = Math.min(600, Math.max(1, Math.round(Number(customText)) || 1))
 
   const minutes =
     duration === 'open' ? undefined : duration === 'custom' ? customMin : duration === 'goal' ? Math.max(1, Math.ceil((goalMs ?? 0) / 60_000)) : duration
+
+  const begin = () =>
+    allowed && startSession({
+      categoryId,
+      description: description.trim() || undefined,
+      plannedMs: minutes && minutes * 60_000,
+      worldId: world.id,
+    })
 
   if (!allowed) {
     return (
@@ -36,9 +47,9 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
 
   return (
     <div className="start">
-      <p className="eyebrow">{world.name}</p>
+      <button className="text back" onClick={onCancel}>← {world.name}</button>
       <h2 className="start-title">Start a session</h2>
-      {destination && <p>Heading to <strong>{destination}</strong></p>}
+      {destination && <p className="start-destination">Heading to <strong>{destination}</strong></p>}
 
       <fieldset>
         <legend>Activity</legend>
@@ -55,7 +66,7 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
 
       <label className="field">
         <span>What are you doing? <span className="muted">(optional)</span></span>
-        <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Read my book" />
+        <input value={description} onChange={(e) => setDescription(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && begin()} placeholder="Read my book" maxLength={80} enterKeyHint="go" />
       </label>
 
       <fieldset>
@@ -74,8 +85,10 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
               type="number"
               min={1}
               max={600}
-              value={customMin}
-              onChange={(e) => setCustomMin(Math.max(1, Number(e.target.value) || 1))}
+              value={customText}
+              aria-label="Custom length in minutes"
+              onChange={(e) => setCustomText(e.target.value)}
+              onBlur={() => setCustomText(String(customMin))}
             />
             <span>minutes</span>
           </label>
@@ -88,14 +101,7 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
         <button
           className="primary big"
           disabled={!allowed}
-          onClick={() =>
-            allowed && startSession({
-              categoryId,
-              description: description.trim() || undefined,
-              plannedMs: minutes && minutes * 60_000,
-              worldId: world.id,
-            })
-          }
+          onClick={begin}
         >
           Begin
         </button>

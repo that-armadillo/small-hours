@@ -21,6 +21,8 @@ const BIOME_NAMES: Record<Biome, string> = {
 }
 
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+/** "tap" on touch screens, "click" with a mouse or trackpad. */
+const press = () => (window.matchMedia?.('(pointer: coarse)').matches ? 'tap' : 'click')
 
 export interface PanelProps {
   /** Look but don't touch: used during a session, where the destination can't be changed. */
@@ -90,8 +92,18 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
     ro.observe(viewport.current!)
     return () => ro.disconnect()
   }, [])
+  // On a resize (or a phone turning sideways) keep the same spot in the middle, not the same top-left corner.
+  const lastSize = useRef(size)
   useEffect(() => {
-    if (size) setView((v) => (v ? clampView(v, size.w, size.h, WORLD) : readOnly ? whole(size) : home(size)))
+    const prev = lastSize.current
+    lastSize.current = size
+    if (!size) return
+    setView((v) => {
+      if (!v) return readOnly ? whole(size) : home(size)
+      if (!prev) return clampView(v, size.w, size.h, WORLD)
+      const shifted = { ...v, x: v.x + (size.w - prev.w) / 2, y: v.y + (size.h - prev.h) / 2 }
+      return clampView({ ...shifted, k: Math.max(shifted.k, minZoom(size.w, size.h, WORLD)) }, size.w, size.h, WORLD)
+    })
   }, [size]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // A new region opens on the traveler, not wherever the old one was being looked at.
@@ -294,7 +306,7 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
             {isExplored(tip.poi) && <span className="muted small tip-tale">{tale(tip.poi.type, tip.poi.id, region.character)}</span>}
             <span>~{duration(eta(tip.steps))} away</span>
             <span className="muted small">
-              {save.destination === tip.poi.id ? (readOnly ? 'Heading here' : 'Heading here · click to clear') : readOnly ? '' : 'Click to head there'}
+              {save.destination === tip.poi.id ? (readOnly ? 'Heading here' : `Heading here · ${press()} to clear`) : readOnly ? '' : cap(`${press()} to head there`)}
             </span>
           </div>
         )}
@@ -320,17 +332,17 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
         <div className="map-status">
           {canStart(save) ? (
             <>
-              <span className="status-text"><span className="status-label">Destination · {region.name}</span><strong>{cap(destinationName(save) ?? "")}</strong></span>
+              <span className="status-text"><span className="status-label">Destination</span><strong>{cap(destinationName(save) ?? "")}</strong></span>
               {onStart && <button className="primary" onClick={onStart}>Start session</button>}
             </>
           ) : (
-            <span className="status-text"><span className="status-label">Destination · {region.name}</span><span className="muted">Choose a place on the map to head for.</span></span>
+            <span className="status-text"><span className="status-label">Destination</span><span className="muted">Choose a place on the map to head for.</span></span>
           )}
         </div>
       )}
       {!readOnly && canMoveOn(stored) && <MoveOn onConfirm={() => saveWorld(WORLD_ID, moveOn(stored))} />}
       <p className="muted small map-hint">
-        Your traveler waits {BIOME_NAMES[here]}. {exploredPct}% of this region explored. Pinch to zoom, drag to move{readOnly ? '.' : ', click a place to head there.'}
+        Your traveler waits {BIOME_NAMES[here]} of {region.name}, {exploredPct}% explored. Drag to look around, pinch or use + and − to zoom{readOnly ? '.' : `, ${press()} a place to head there.`}
       </p>
     </div>
   )

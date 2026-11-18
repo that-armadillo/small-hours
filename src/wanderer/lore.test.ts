@@ -12,6 +12,16 @@ describe('place lore', () => {
     }
   })
 
+  it('has a line for every place in many regions, with and without the country', () => {
+    for (let i = 1; i <= 30; i++) {
+      const r = generateRegion(i * 104_729)
+      for (const p of r.pois) {
+        expect(tale(p.type, p.id, r.character)).toEqual(expect.any(String))
+        expect(tale(p.type, p.id)).toEqual(expect.any(String))
+      }
+    }
+  })
+
   it('varies between places of one kind', () => {
     const lines = new Set(Array.from({ length: 40 }, (_, i) => tale('cave', `poi-${i}-${i * 3}`)))
     expect(lines.size).toBeGreaterThan(1)

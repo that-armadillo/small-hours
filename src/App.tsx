@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { CompletedSession } from './session/engine'
+import { type Route, parseRoute, routeHash } from './route'
 import { useStore } from './store'
 import { ActiveSessionView } from './views/ActiveSession'
 import { History } from './views/History'
@@ -16,14 +17,29 @@ const NAV = [
   ['settings', 'Settings'],
 ] as const
 
-type View = (typeof NAV)[number][0] | 'world' | 'start'
+/** The current route, read from the URL hash and updated as it changes (links, Back, Forward). */
+function useRoute() {
+  const [route, setRoute] = useState(() => parseRoute(location.hash))
+  useEffect(() => {
+    const sync = () => setRoute(parseRoute(location.hash))
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
+  const go = (r: Route) => {
+    if (location.hash !== routeHash(r)) location.hash = routeHash(r)
+    setRoute(r)
+  }
+  return [route, go] as const
+}
 
 export function App() {
   const active = useStore((s) => s.active)
-  const [view, setView] = useState<View>('home')
-  const [worldId, setWorldId] = useState<string>()
+  const [route, go] = useRoute()
   const [summary, setSummary] = useState<{ session: CompletedSession; events: string[] }>()
-  const world = worlds.find((w) => w.id === worldId)
+  const worldId = 'worldId' in route ? route.worldId : undefined
+  const world = worlds.find((w) => w.id === worldId && w.playable)
+  // A link to a world that doesn't exist (or isn't open yet) lands on Home.
+  const view = 'worldId' in route && !world ? 'home' : route.view
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [view, summary])
@@ -34,8 +50,7 @@ export function App() {
         active={active}
         onFinished={(s, events) => {
           setSummary({ session: s, events })
-          setWorldId(s.worldId)
-          setView('world')
+          if (s.worldId) go({ view: 'world', worldId: s.worldId })
         }}
       />
     )
@@ -49,11 +64,11 @@ export function App() {
     <div className="shell">
       <header>
         <h1>
-          <button className="brand" onClick={() => setView('home')}>Small Hours</button>
+          <button className="brand" onClick={() => go({ view: 'home' })}>Small Hours</button>
         </h1>
         <nav>
           {NAV.map(([id, label]) => (
-            <button key={id} className="ghost" aria-current={section === id ? 'page' : undefined} onClick={() => setView(id)}>
+            <button key={id} className="ghost" aria-current={section === id ? 'page' : undefined} onClick={() => go({ view: id })}>
               {label}
             </button>
           ))}
@@ -62,16 +77,14 @@ export function App() {
       <main key={view} className="fade-in">
         {view === 'home' && (
           <Home
-            onOpenWorld={(id) => {
-              setWorldId(id)
-              setView('world')
-            }}
+            onOpenWorld={(id) => go({ view: 'world', worldId: id })}
+            onStartWorld={(id) => go({ view: 'start', worldId: id })}
           />
         )}
         {view === 'world' && world && (
-          <WorldHome world={world} onStart={() => setView('start')} onBack={() => setView('home')} />
+          <WorldHome world={world} onStart={() => go({ view: 'start', worldId: world.id })} onBack={() => go({ view: 'home' })} />
         )}
-        {view === 'start' && world && <StartSession world={world} onCancel={() => setView('world')} />}
+        {view === 'start' && world && <StartSession world={world} onCancel={() => go({ view: 'world', worldId: world.id })} />}
         {view === 'history' && <History />}
         {view === 'settings' && <Settings />}
       </main>

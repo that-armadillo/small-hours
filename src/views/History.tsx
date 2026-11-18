@@ -1,4 +1,5 @@
 import { SessionList, duration, totalMs, useCategoryName } from '../components'
+import { byDay, dayLabel, lastDays } from '../history'
 import { useStore } from '../store'
 
 const DAY = 86_400_000
@@ -35,6 +36,11 @@ export function History() {
         </div>
       </section>
 
+      <section>
+        <h2 className="eyebrow">Last 7 days</h2>
+        <Week days={lastDays(sessions, now)} now={now} />
+      </section>
+
       {rows.length > 0 && (
         <section>
           <h2 className="eyebrow">By activity</h2>
@@ -52,7 +58,17 @@ export function History() {
 
       <section>
         <h2 className="eyebrow">Sessions</h2>
-        <SessionList sessions={[...sessions].reverse()} />
+        <div className="days">
+          {byDay(sessions).map((d) => (
+            <div key={d.start} className="day">
+              <h3 className="day-head">
+                <span>{dayLabel(d.start, now)}</span>
+                <span className="muted">{duration(totalMs(d.sessions))}</span>
+              </h3>
+              <SessionList sessions={d.sessions} when="time" />
+            </div>
+          ))}
+        </div>
       </section>
     </>
   )
@@ -64,5 +80,28 @@ function Stat({ label, value }: { label: string; value: string }) {
       <span className="muted small">{label}</span>
       <strong>{value}</strong>
     </div>
+  )
+}
+
+/** Minutes per day as soft columns, today highlighted. A gentle picture of rhythm, never a streak. */
+function Week({ days, now }: { days: { start: number; ms: number }[]; now: number }) {
+  const max = Math.max(...days.map((d) => d.ms), 1)
+  return (
+    <ol className="week card" aria-label="Time per day over the last 7 days">
+      {days.map((d, i) => {
+        const today = i === days.length - 1
+        const name = today ? 'Today' : new Date(d.start).toLocaleDateString(undefined, { weekday: 'short' })
+        return (
+          <li key={d.start} className={today ? 'is-today' : undefined}>
+            <span className="sr-only">{`${dayLabel(d.start, now)}: ${d.ms ? duration(d.ms) : 'no time'}`}</span>
+            <span className="week-value" aria-hidden="true">{d.ms ? duration(d.ms) : ''}</span>
+            <span className="week-track" aria-hidden="true">
+              <span className="week-fill" style={{ height: d.ms ? `${Math.max(4, (d.ms / max) * 100)}%` : 0 }} />
+            </span>
+            <span className="week-day" aria-hidden="true">{name}</span>
+          </li>
+        )
+      })}
+    </ol>
   )
 }

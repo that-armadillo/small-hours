@@ -1,6 +1,6 @@
 import { duration, totalMs } from '../components'
 import { useStore } from '../store'
-import { worlds } from '../worlds'
+import { type WorldDefinition, startAllowed, worlds } from '../worlds'
 
 function greeting(hour: number) {
   if (hour < 5) return 'Still awake? These are the small hours'
@@ -9,8 +9,17 @@ function greeting(hour: number) {
   return 'Good evening'
 }
 
-export function Home({ onOpenWorld }: { onOpenWorld: (id: string) => void }) {
+interface Props {
+  onOpenWorld: (id: string) => void
+  onStartWorld: (id: string) => void
+}
+
+export function Home({ onOpenWorld, onStartWorld }: Props) {
   const sessions = useStore((s) => s.sessions)
+  const saves = useStore((s) => s.worldSaves)
+  // The world played most recently, if it has a save to come back to.
+  const lastWorldId = sessions.at(-1)?.worldId
+  const resume = worlds.find((w) => w.playable && saves[w.id] !== undefined && (w.id === lastWorldId || w.destinationName?.(saves[w.id])))
 
   return (
     <>
@@ -25,8 +34,10 @@ export function Home({ onOpenWorld }: { onOpenWorld: (id: string) => void }) {
         </p>
       </section>
 
+      {resume && <Continue world={resume} save={saves[resume.id]} onOpen={() => onOpenWorld(resume.id)} onStart={() => onStartWorld(resume.id)} />}
+
       <section>
-        <h2 className="eyebrow">Choose a world</h2>
+        <h2 className="eyebrow">{resume ? 'All worlds' : 'Choose a world'}</h2>
         <div className="worlds">
           {worlds.map((w) => (
             <button
@@ -46,5 +57,43 @@ export function Home({ onOpenWorld }: { onOpenWorld: (id: string) => void }) {
         </div>
       </section>
     </>
+  )
+}
+
+/** A returning visitor's way straight back in: where the journey stands and one button to carry on. */
+function Continue({ world, save, onOpen, onStart }: { world: WorldDefinition; save: unknown; onOpen: () => void; onStart: () => void }) {
+  const ready = startAllowed(world, save)
+  const destination = world.destinationName?.(save)
+  const left = world.suggestedMs?.(save)
+  return (
+    <section className="continue card" aria-labelledby="continue-title">
+      <button className="continue-art" onClick={onOpen} aria-hidden="true" tabIndex={-1}>
+        <span className="world-art">{world.art}</span>
+      </button>
+      <div className="continue-text">
+        <p className="eyebrow" id="continue-title">Continue · {world.name}</p>
+        {ready && destination ? (
+          <>
+            <strong>Heading to {destination}</strong>
+            {left !== undefined && <span className="muted">About {duration(left)} to go</span>}
+          </>
+        ) : (
+          <>
+            <strong>Your traveler is waiting</strong>
+            <span className="muted">Choose where to go next on the map.</span>
+          </>
+        )}
+      </div>
+      <div className="continue-actions">
+        {ready ? (
+          <>
+            <button className="text" onClick={onOpen}>Map</button>
+            <button className="primary" onClick={onStart}>Start session</button>
+          </>
+        ) : (
+          <button className="primary" onClick={onOpen}>Open map</button>
+        )}
+      </div>
+    </section>
   )
 }
