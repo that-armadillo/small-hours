@@ -73,3 +73,12 @@ export function finish(s: ActiveSession, now: number): CompletedSession {
     creditedMs: creditedMs(s, now),
   }
 }
+
+/**
+ * Undo of a finish: the session as it was, with the time between `endedAt` and `now` left uncredited.
+ * A running session carries on from `now`; a paused one stays paused.
+ */
+export function reopen(s: ActiveSession, endedAt: number, now: number): ActiveSession {
+  if (isPaused(s)) return { ...s, lastSeenAt: now }
+  return resume(pause(s, endedAt), now)
+}

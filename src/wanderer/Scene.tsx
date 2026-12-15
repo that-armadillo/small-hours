@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bar, duration } from '../components'
-import { reducedMotion } from '../motion'
+import { useReducedMotion } from '../motion'
 import { useStore } from '../store'
 import type { SceneProps } from '../worlds'
 import type { Scene, SceneState } from './pixiScene'
@@ -22,6 +22,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const journey = useMemo(() => save && previewJourney(save, elapsedMs), [save, steps])
 
+  const reduced = useReducedMotion()
   const walking = !!journey?.destination && !journey.arrived
   const state: SceneState = {
     biome: journey?.biome ?? Biome.Grass,
@@ -29,9 +30,8 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
     arrived: !!journey?.arrived,
     landmark: journey?.destination?.type,
     palette: save && paletteFor(save).id,
-    reduced: reducedMotion(),
+    reduced,
   }
-  useStore((s) => s.prefs.motion) // re-render when the setting changes
 
   const sound = useStore((s) => s.sound)
   const soundscape = useRef<Soundscape>(undefined)
@@ -52,12 +52,15 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
     if (state.arrived && !wasArrived.current) {
       soundscape.current?.arrive()
       setArrivalCard(true)
-      const id = setTimeout(() => setArrivalCard(false), ARRIVAL_CARD_MS)
-      wasArrived.current = true
-      return () => clearTimeout(id)
     }
     wasArrived.current = state.arrived
   }, [state.arrived])
+  // Its own effect, so a re-run (StrictMode, a re-render) re-arms the timer instead of leaving the card up.
+  useEffect(() => {
+    if (!arrivalCard) return
+    const id = setTimeout(() => setArrivalCard(false), ARRIVAL_CARD_MS)
+    return () => clearTimeout(id)
+  }, [arrivalCard])
 
   // One soft bell when the planned time is up. Not on a reload of a session that was already past it.
   const planReached = session.plannedMs !== undefined && elapsedMs >= session.plannedMs
@@ -92,7 +95,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
 
   useEffect(() => {
     scene.current?.set(state)
-  }, [state.biome, state.mode, state.arrived, state.landmark, state.palette]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state.biome, state.mode, state.arrived, state.landmark, state.palette, state.reduced]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const frac = walking ? ((carry + elapsedMs) % MS_PER_TILE) / MS_PER_TILE : 0
   const progress = journey?.arrived ? 1 : journey?.totalSteps ? Math.min(1, (journey.stepsTaken + frac) / journey.totalSteps) : 0

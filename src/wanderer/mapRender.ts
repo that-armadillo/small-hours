@@ -43,6 +43,18 @@ export function drawTerrain(ctx: CanvasRenderingContext2D, region: Region, explo
         ctx.fillStyle = FOG[n < 0.5 ? 0 : 1]
         ctx.fillRect(px, py, TILE, TILE)
         if (n2 > 0.96) fill(px, py, '#2c2a4a', [[Math.floor(n * 14), Math.floor(n2 * 14) % 14, 2, 2]])
+        // A checkered fringe where fog meets explored land, so the edge dissolves instead of stepping.
+        ctx.fillStyle = '#28274a'
+        for (const [dx, dy] of NEIGHBOURS) {
+          if (!seen(x + dx, y + dy)) continue
+          for (let i = 0; i < TILE; i += 2) {
+            for (let j = 0; j < 4; j += 2) {
+              if ((i + j) % 4) continue
+              const d = dx || dy > 0 ? TILE - 2 - j : j // depth from the explored side
+              ctx.fillRect(px + (dx ? (dx > 0 ? d : j) : i), py + (dx ? i : dy > 0 ? d : j), 2, 2)
+            }
+          }
+        }
         continue
       }
 

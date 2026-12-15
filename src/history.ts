@@ -1,3 +1,4 @@
+import { dateText } from './format'
 import type { CompletedSession } from './session/engine'
 
 /** Local midnight of the day containing `t`. */
@@ -40,5 +41,5 @@ export function dayLabel(start: number, now: number): string {
   if (start === today) return 'Today'
   if (start === prevDay(today)) return 'Yesterday'
   const sameYear = new Date(start).getFullYear() === new Date(now).getFullYear()
-  return new Date(start).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(!sameYear && { year: 'numeric' }) })
+  return dateText(start, { weekday: 'short', month: 'short', day: 'numeric', ...(!sameYear && { year: 'numeric' }) })
 }

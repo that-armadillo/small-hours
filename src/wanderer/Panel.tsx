@@ -48,6 +48,10 @@ export function WandererPanel({ readOnly, liveMs, onStart }: PanelProps) {
 }
 
 const MAP_ID = 'wanderer-map'
+// The explored mask each region was last shown with, so coming back after a session can lift the fog off what's new.
+// Presentation only: kept in memory, so a reload simply shows the map as it is.
+const lastShown = new Map<number, string>()
+const LIFT = { delay: 350, duration: 1800 }
 const INITIAL_ZOOM = 2
 const PAN_STEP = 80
 const GLIDE_MS = 350
@@ -64,6 +68,9 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
   const viewport = useRef<HTMLDivElement>(null)
   const terrain = useRef<HTMLCanvasElement>(null)
   const overlay = useRef<HTMLCanvasElement>(null)
+  const veil = useRef<HTMLCanvasElement>(null)
+  // Pinned per explored mask, so a re-run of the effect (StrictMode) still knows where the lift starts from.
+  const liftFrom = useRef<{ to: string; from?: string }>(undefined)
   const [size, setSize] = useState<{ w: number; h: number }>()
   const [view, setView] = useState<View>()
   const [hover, setHover] = useState<string>()
@@ -88,7 +95,8 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
   const whole = (s: { w: number; h: number }) => centerOn(WORLD / 2, WORLD / 2, minZoom(s.w, s.h, WORLD), s.w, s.h, WORLD)
 
   useEffect(() => {
-    const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }))
+    // A hidden map (0×0, e.g. inside a dialog that hasn't opened yet) would fit to zoom 0; wait for a real size.
+    const ro = new ResizeObserver(([e]) => e.contentRect.width > 0 && e.contentRect.height > 0 && setSize({ w: e.contentRect.width, h: e.contentRect.height }))
     ro.observe(viewport.current!)
     return () => ro.disconnect()
   }, [])
@@ -152,8 +160,23 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
 
   useEffect(() => {
     const ctx = terrain.current?.getContext('2d')
-    if (ctx) drawTerrain(ctx, region, save.explored)
-  }, [region, save.explored, ready])
+    if (!ctx) return
+    drawTerrain(ctx, region, save.explored)
+    // The live map during a session neither plays the lift nor moves the baseline: the world page does, afterwards.
+    if (readOnly) return
+    if (liftFrom.current?.to !== save.explored) {
+      liftFrom.current = { to: save.explored, from: lastShown.get(region.seed) }
+      lastShown.set(region.seed, save.explored)
+    }
+    const before = liftFrom.current.from
+    const v = veil.current
+    const vctx = v?.getContext('2d')
+    if (!v || !vctx || !before || before === save.explored || before.length !== save.explored.length || reducedMotion()) return
+    // Lay the map as it was on top, then fade it: only newly explored tiles differ, so only their fog lifts.
+    drawTerrain(vctx, region, before)
+    const lift = v.animate([{ opacity: 1 }, { opacity: 0 }], { ...LIFT, easing: 'ease-out', fill: 'both' })
+    return () => lift.cancel()
+  }, [region, save.explored, ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const routes = useMemo(() => {
     const out: { path: { x: number; y: number }[]; color: string; alpha: number }[] = []
@@ -216,7 +239,10 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
       const [a, b] = [...g.pointers.values()]
       const d = Math.hypot(a.x - b.x, a.y - b.y)
       const r = e.currentTarget.getBoundingClientRect()
-      if (g.pinch) setView((v) => v && zoomAt(v, d / g.pinch, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, s.w, s.h, WORLD))
+      // Read the ratio now: the updater may run after g.pinch has moved on.
+      const f = g.pinch ? d / g.pinch : 1
+      const cx = (a.x + b.x) / 2 - r.left, cy = (a.y + b.y) / 2 - r.top
+      if (f !== 1) setView((v) => v && zoomAt(v, f, cx, cy, s.w, s.h, WORLD))
       g.pinch = d
       g.moved += 10
     }
@@ -226,7 +252,8 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
     gesture.current.pinch = 0
   }
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.target !== e.currentTarget) return
+    // Leave Ctrl/Cmd + and − to the browser's own page zoom.
+    if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return
     const keys: Record<string, () => unknown> = {
       '+': () => zoomBy(1.4), '=': () => zoomBy(1.4), '-': () => zoomBy(1 / 1.4),
       ArrowLeft: () => panBy(PAN_STEP, 0), ArrowRight: () => panBy(-PAN_STEP, 0),
@@ -260,6 +287,7 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
         {view && (
           <div className="map-stage" style={{ width: WORLD, height: WORLD, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
             <canvas ref={terrain} width={WORLD} height={WORLD} aria-hidden="true" />
+            <canvas ref={veil} width={WORLD} height={WORLD} aria-hidden="true" className="map-veil" />
             <canvas ref={overlay} width={WORLD} height={WORLD} aria-hidden="true" />
           </div>
         )}
@@ -273,14 +301,18 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
               key={poi.id}
               className={`poi ${known ? 'known' : 'rumour'}${target ? ' is-target' : ''}`}
               style={pos(poi)}
-              disabled={steps <= 0}
+              // Where you stand stays focusable (aria-disabled), so keyboard users can find it too.
+              disabled={steps < 0}
+              aria-disabled={steps === 0 || undefined}
               aria-pressed={readOnly ? undefined : target}
-              aria-label={steps > 0 ? `${name}, about ${duration(eta(steps))}` : `${name}, you are here`}
-              onClick={() => {
-                if (!readOnly && gesture.current.moved <= 5) saveWorld(WORLD_ID, { ...save, destination: target ? undefined : poi.id })
+              aria-label={steps > 0 ? `${name}, about ${duration(eta(steps))}` : steps === 0 ? `${name}, you are here` : `${name}, out of reach`}
+              onClick={(e) => {
+                // A keyboard click (detail 0) is never the tail of a drag.
+                if (!readOnly && steps > 0 && (e.detail === 0 || gesture.current.moved <= 5)) saveWorld(WORLD_ID, { ...save, destination: target ? undefined : poi.id })
               }}
-              onMouseEnter={() => setHover(poi.id)}
-              onMouseLeave={() => setHover(undefined)}
+              // Mouse only: a tap would leave the preview stuck on until the next tap elsewhere.
+              onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(poi.id)}
+              onPointerLeave={() => setHover(undefined)}
               onFocus={() => {
                 setFocus(poi.id)
                 const { left, top } = pos(poi)!

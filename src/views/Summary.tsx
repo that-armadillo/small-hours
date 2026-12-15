@@ -3,7 +3,15 @@ import type { CompletedSession } from '../session/engine'
 import { useStore } from '../store'
 import { worlds } from '../worlds'
 
-export function Summary({ session, events, onClose }: { session: CompletedSession; events: string[]; onClose: () => void }) {
+interface Props {
+  session: CompletedSession
+  events: string[]
+  onClose: () => void
+  /** Present while the session can still be taken back. Returns false if that's no longer possible. */
+  onUndo?: () => unknown
+}
+
+export function Summary({ session, events, onClose, onUndo }: Props) {
   const sessions = useStore((s) => s.sessions)
   const categoryName = useCategoryName()
   const reached = session.plannedMs !== undefined && session.creditedMs >= session.plannedMs
@@ -36,6 +44,11 @@ export function Summary({ session, events, onClose }: { session: CompletedSessio
       <button className="primary big" autoFocus onClick={onClose}>
         {world ? `Back to ${world.name}` : 'Done'}
       </button>
+      {onUndo && (
+        <p className="summary-undo muted small">
+          Ended by mistake? <button className="text" onClick={onUndo}>Keep going</button>
+        </p>
+      )}
     </div>
   )
 }

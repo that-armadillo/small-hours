@@ -99,6 +99,9 @@ export function createSoundscape(): Soundscape {
   let state: SoundState | undefined
   let steps: ReturnType<typeof setInterval> | undefined
   let tick: ReturnType<typeof setInterval> | undefined
+  // Once destroyed, nothing may rebuild the rig (a late gesture retry would otherwise play on after the scene is gone).
+  let dead = false
+  let retry: (() => void) | undefined
 
   function build(c: AudioContext) {
     const noise = noiseBuffer(c, 2)
@@ -273,13 +276,20 @@ export function createSoundscape(): Soundscape {
 
   return {
     update(s) {
+      if (dead) return
       try {
         state = s
         if (!rig) {
           const c = s.on ? context() : undefined
           if (!c) {
             // No gesture yet (e.g. after a reload): try again on the next one.
-            if (s.on && typeof window !== 'undefined') window.addEventListener('pointerdown', () => state && this.update(state), { once: true })
+            if (s.on && !retry && typeof window !== 'undefined') {
+              retry = () => {
+                retry = undefined
+                if (state) this.update(state)
+              }
+              window.addEventListener('pointerdown', retry, { once: true })
+            }
             return
           }
           rig = build(c)
@@ -335,6 +345,9 @@ export function createSoundscape(): Soundscape {
       }
     },
     destroy() {
+      dead = true
+      if (retry) window.removeEventListener('pointerdown', retry)
+      retry = undefined
       clearInterval(steps)
       clearInterval(tick)
       tick = undefined

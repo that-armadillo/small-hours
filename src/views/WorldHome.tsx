@@ -1,4 +1,5 @@
 import { SessionList, duration, totalMs } from '../components'
+import { reducedMotion } from '../motion'
 import { useStore } from '../store'
 import { type WorldDefinition, startAllowed } from '../worlds'
 
@@ -23,9 +24,21 @@ export function WorldHome({ world, onStart, onBack }: Props) {
           <h2>{world.name}</h2>
           <p>{world.tagline}</p>
           <div className="banner-row">
-            <button className="primary big" disabled={blocked} onClick={onStart}>
-              {blocked ? world.startBlockedHint ?? 'Not ready to start yet' : 'Start session'}
-            </button>
+            {blocked ? (
+              // Not a dead button: it takes you to the map, where the choice is made.
+              <button
+                className="big"
+                onClick={() => {
+                  const map = document.getElementById('world-map')
+                  map?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' })
+                  map?.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true })
+                }}
+              >
+                {world.startBlockedHint ?? 'Not ready to start yet'} <span aria-hidden="true">↓</span>
+              </button>
+            ) : (
+              <button className="primary big" onClick={onStart}>Start session</button>
+            )}
             <ul className="banner-stats" aria-label={`Progress in ${world.name}`}>
               <li><strong>{duration(totalMs(sessions))}</strong><span>total time</span></li>
               <li><strong>{sessions.length}</strong><span>{sessions.length === 1 ? 'session' : 'sessions'}</span></li>
@@ -34,7 +47,7 @@ export function WorldHome({ world, onStart, onBack }: Props) {
         </div>
       </section>
 
-      <section>
+      <section id="world-map">
         <h2 className="eyebrow">Map</h2>
         {world.Panel ? (
           <world.Panel onStart={onStart} />

@@ -1,4 +1,4 @@
-import { duration } from '../components'
+import { dateText, duration } from '../components'
 import { useStore } from '../store'
 import { newestFirst } from './journal'
 import { tale } from './lore'
@@ -37,7 +37,7 @@ export function WandererJournal() {
                   <span className="muted small tale">{tale(e.type, e.poiId, regionOf(raw, e.poiId).character)}</span>
                 </span>
                 <span className="muted">
-                  {new Date(e.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · {duration(e.creditedMs)}
+                  {dateText(e.at, { month: 'short', day: 'numeric' })} · {duration(e.creditedMs)}
                 </span>
               </li>
             ))}

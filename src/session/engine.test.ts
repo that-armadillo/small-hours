@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STALE_MS, creditUpTo, creditedMs, finish, isPaused, isStale, pause, resume, start } from './engine'
+import { STALE_MS, creditUpTo, creditedMs, finish, isPaused, isStale, pause, reopen, resume, start } from './engine'
 
 const MIN = 60_000
 const T0 = 1_700_000_000_000
@@ -51,5 +51,21 @@ describe('session engine', () => {
     expect(creditedMs(capped, now)).toBe(25 * MIN)
     expect(creditedMs(creditUpTo(s, 5 * MIN, now), now)).toBe(10 * MIN) // can't undo closed segments
     expect(creditedMs(creditUpTo(s, 999 * MIN, now), now)).toBe(190 * MIN) // can't exceed elapsed
+  })
+
+  it('reopens a finished session without crediting the time it was ended', () => {
+    const s = start({ worldId: 'w' }, T0)
+    const done = finish(s, T0 + 5 * MIN)
+    const back = reopen(s, done.endedAt, T0 + 7 * MIN)
+    expect(isPaused(back)).toBe(false)
+    expect(creditedMs(back, T0 + 8 * MIN)).toBe(6 * MIN)
+    expect(back.id).toBe(s.id)
+  })
+
+  it('reopens a paused session still paused', () => {
+    const s = pause(start({ worldId: 'w' }, T0), T0 + 2 * MIN)
+    const back = reopen(s, T0 + 4 * MIN, T0 + 6 * MIN)
+    expect(isPaused(back)).toBe(true)
+    expect(creditedMs(back, T0 + 9 * MIN)).toBe(2 * MIN)
   })
 })

@@ -434,10 +434,12 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     snowAmt += ((weather === 'snow' ? 1 : 0) - snowAmt) * ease2
     stormAmt += ((weather === 'storm' ? 1 : 0) - stormAmt) * ease2
     mistAmt += ((weather === 'mist' ? 1 : 0) - mistAmt) * ease2
+    // Reduced motion freezes the drifting layers (clouds, rain, snow) where they are; weather still shows.
+    const drift = state.reduced ? 0 : t
     const night = Math.max(0, dark - 0.3) / 0.7
     stars.alpha = moon.alpha = night * (1 - cloud * 0.85)
     clouds.alpha = cloud * 0.55
-    clouds.x = -((offset * 0.04 + t * 3) % W)
+    clouds.x = -((offset * 0.04 + drift * 3) % W)
     mist.alpha = mistAmt * 0.35
     overlay.tint = mix(0xff8a50, 0x0a1030, dark)
     overlay.alpha = 0.55 * dark + 0.2 * (1 - Math.abs(2 * light - 1)) + 0.1 * cloud + 0.12 * rainAmt + 0.12 * stormAmt
@@ -452,7 +454,7 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
       const w = app.screen.width / root.scale.x
       for (const d of drops) {
         const x = d.x * w
-        const y = ((d.y + t * d.v * 1.5) % 1) * H
+        const y = ((d.y + drift * d.v * 1.5) % 1) * H
         rain.moveTo(x, y).lineTo(x - 2, y + 8)
       }
       rain.stroke({ width: 1, color: 0xaac4e0, alpha: 0.55 * rainAmt })
@@ -461,8 +463,8 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     if (snowAmt > 0.02) {
       const w = app.screen.width / root.scale.x
       for (const d of drops) {
-        const x = d.x * w + Math.sin(t * 0.8 + d.y * 20) * 6
-        const y = ((d.y + t * d.v * 0.12) % 1) * H
+        const x = d.x * w + Math.sin(drift * 0.8 + d.y * 20) * 6
+        const y = ((d.y + drift * d.v * 0.12) % 1) * H
         snow.circle(x, y, d.v > 1.1 ? 1.6 : 1)
       }
       snow.fill({ color: 0xf4f8ff, alpha: 0.8 * snowAmt })
