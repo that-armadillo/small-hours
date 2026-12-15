@@ -15,8 +15,8 @@ export function Bar({ label, value, max, valueText }: { label: string; value: nu
   )
 }
 
-export { clock, duration } from './format'
-import { duration } from './format'
+export { clock, dateText, duration } from './format'
+import { dateText, duration } from './format'
 
 export const totalMs = (sessions: CompletedSession[]) => sessions.reduce((t, s) => t + s.creditedMs, 0)
 
@@ -41,7 +41,7 @@ export function useNow() {
 }
 
 /** `when` picks what each row shows beside the length: the day (default) or, inside a day's group, the time. */
-export function SessionList({ sessions, when = 'date' }: { sessions: CompletedSession[]; when?: 'date' | 'time' }) {
+export function SessionList({ sessions, when = 'date', onEdit }: { sessions: CompletedSession[]; when?: 'date' | 'time'; onEdit?: (s: CompletedSession) => void }) {
   const categoryName = useCategoryName()
   if (!sessions.length) return <p className="muted">Nothing here yet. Your first session will appear here.</p>
   return (
@@ -54,9 +54,14 @@ export function SessionList({ sessions, when = 'date' }: { sessions: CompletedSe
           </span>
           <span className="muted">
             {when === 'time'
-              ? new Date(s.endedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-              : new Date(s.endedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}{' '}
+              ? dateText(s.endedAt, { hour: 'numeric', minute: '2-digit' })
+              : dateText(s.endedAt, { month: 'short', day: 'numeric' })}{' '}
             · {duration(s.creditedMs)}
+            {onEdit && (
+              <button className="text row-edit" aria-label={`Edit ${categoryName(s.categoryId)} session, ${duration(s.creditedMs)}`} onClick={() => onEdit(s)}>
+                Edit
+              </button>
+            )}
           </span>
         </li>
       ))}

@@ -1,14 +1,17 @@
-import { SessionList, duration, totalMs, useCategoryName } from '../components'
+import { SessionList, dateText, duration, totalMs, useCategoryName } from '../components'
 import { byDay, dayLabel, lastDays } from '../history'
+import { useState } from 'react'
+import type { CompletedSession } from '../session/engine'
 import { useStore } from '../store'
-
-const DAY = 86_400_000
+import { EditSession } from './EditSession'
 
 export function History() {
   const sessions = useStore((s) => s.sessions)
   const categoryName = useCategoryName()
+  const [editing, setEditing] = useState<CompletedSession>()
   const now = Date.now()
-  const since = (days: number) => totalMs(sessions.filter((s) => s.endedAt > now - days * DAY))
+  // Calendar days, the same as the chart below, so the two always agree.
+  const since = (days: number) => lastDays(sessions, now, days).reduce((t, d) => t + d.ms, 0)
 
   const byCategory = new Map<string | undefined, number>()
   for (const s of sessions) byCategory.set(s.categoryId, (byCategory.get(s.categoryId) ?? 0) + s.creditedMs)
@@ -65,11 +68,12 @@ export function History() {
                 <span>{dayLabel(d.start, now)}</span>
                 <span className="muted">{duration(totalMs(d.sessions))}</span>
               </h3>
-              <SessionList sessions={d.sessions} when="time" />
+              <SessionList sessions={d.sessions} when="time" onEdit={setEditing} />
             </div>
           ))}
         </div>
       </section>
+      {editing && <EditSession key={editing.id} session={editing} onClose={() => setEditing(undefined)} />}
     </>
   )
 }
@@ -90,7 +94,7 @@ function Week({ days, now }: { days: { start: number; ms: number }[]; now: numbe
     <ol className="week card" aria-label="Time per day over the last 7 days">
       {days.map((d, i) => {
         const today = i === days.length - 1
-        const name = today ? 'Today' : new Date(d.start).toLocaleDateString(undefined, { weekday: 'short' })
+        const name = today ? 'Today' : dateText(d.start, { weekday: 'short' })
         return (
           <li key={d.start} className={today ? 'is-today' : undefined}>
             <span className="sr-only">{`${dayLabel(d.start, now)}: ${d.ms ? duration(d.ms) : 'no time'}`}</span>

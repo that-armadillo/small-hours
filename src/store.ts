@@ -18,6 +18,17 @@ const defaultCategories: ActivityCategory[] = [
   'Focus', 'Work', 'Creating', 'Reading', 'Studying', 'Exercise', 'Cleaning / Chores', 'Personal Projects', 'Other',
 ].map((name) => ({ id: name.toLowerCase().replace(/[^a-z]+/g, '-'), name }))
 
+/** What it takes to take back an "End session": the session as it was and its world's save on either side of the credit. */
+export interface FinishUndo {
+  active: ActiveSession
+  done: CompletedSession
+  saveBefore: unknown
+  saveAfter: unknown
+}
+
+/** The parts of a past session that can be corrected from History. */
+export type SessionEdit = Partial<Pick<CompletedSession, 'categoryId' | 'description' | 'creditedMs'>>
+
 interface Data {
   categories: ActivityCategory[]
   sessions: CompletedSession[]
@@ -36,6 +47,10 @@ interface Actions {
   touch(): void
   creditUpTo(ms: number): void
   finish(): CompletedSession | undefined
+  /** Puts a just-finished session back. Refuses (false) if anything has happened since. */
+  undoFinish(u: FinishUndo): boolean
+  updateSession(id: string, edit: SessionEdit): void
+  removeSession(id: string): void
   moveCategory(id: string, toIndex: number): void
   resetAll(): void
   importSave(data: SaveData): void
@@ -81,6 +96,30 @@ export const useStore = create<Data & Actions>()(
           set({ active: undefined, sessions: sessions.some((s) => s.id === done.id) ? sessions : [...sessions, done] })
           return done
         },
+        undoFinish: ({ active, done, saveBefore, saveAfter }) => {
+          const { active: running, sessions, worldSaves } = get()
+          // Only while nothing has moved on: no new session, this one still the latest, the world exactly as the credit left it.
+          if (running || sessions.at(-1)?.id !== done.id || worldSaves[done.worldId] !== saveAfter) return false
+          const { [done.worldId]: _, ...others } = worldSaves
+          set({
+            active: engine.reopen(active, done.endedAt, Date.now()),
+            sessions: sessions.slice(0, -1),
+            worldSaves: saveBefore === undefined ? others : { ...worldSaves, [done.worldId]: saveBefore },
+          })
+          return true
+        },
+        updateSession: (id, edit) =>
+          set((s) => ({
+            sessions: s.sessions.map((x) => {
+              if (x.id !== id) return x
+              const next = { ...x, ...edit }
+              // Credited time can only shrink to what the session's wall-clock span allows.
+              next.creditedMs = Math.max(0, Math.min(next.creditedMs, x.endedAt - x.startedAt))
+              if (!next.description) delete next.description
+              return next
+            }),
+          })),
+        removeSession: (id) => set((s) => ({ sessions: s.sessions.filter((x) => x.id !== id) })),
         moveCategory: (id, to) =>
           set((s) => {
             const item = s.categories.find((c) => c.id === id)

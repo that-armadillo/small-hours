@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { clock, duration, useCategoryName, useNow } from '../components'
 import { type ActiveSession, type CompletedSession, creditedMs, isPaused, isStale } from '../session/engine'
-import { useStore } from '../store'
+import { type FinishUndo, useStore } from '../store'
 import { type WorldDefinition, creditWorld, worlds } from '../worlds'
 
 interface Props {
   active: ActiveSession
-  onFinished: (s: CompletedSession, events: string[]) => void
+  onFinished: (s: CompletedSession, events: string[], undo?: FinishUndo) => void
 }
 
 const ANNOUNCE_MS = 5 * 60_000
@@ -29,8 +29,14 @@ export function ActiveSessionView({ active, onFinished }: Props) {
   const milestone = Math.floor(elapsed / ANNOUNCE_MS)
   const reached = planned !== undefined && elapsed >= planned
   const end = () => {
+    // Read at call time: the recovery dialog may have just capped the session.
+    const { active: before, worldSaves } = useStore.getState()
+    if (!before) return
+    const saveBefore = worldSaves[before.worldId]
     const done = finish()
-    if (done) onFinished(done, creditWorld(done))
+    if (!done) return
+    const events = creditWorld(done)
+    onFinished(done, events, { active: before, done, saveBefore, saveAfter: useStore.getState().worldSaves[done.worldId] })
   }
 
   // Heartbeat lets a reopened app tell a quick refresh apart from hours of unattended time.

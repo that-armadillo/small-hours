@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { CompletedSession } from './session/engine'
 import { type Route, parseRoute, routeHash } from './route'
-import { useStore } from './store'
+import { type FinishUndo, useStore } from './store'
 import { ActiveSessionView } from './views/ActiveSession'
 import { History } from './views/History'
 import { Home } from './views/Home'
@@ -35,7 +35,7 @@ function useRoute() {
 export function App() {
   const active = useStore((s) => s.active)
   const [route, go] = useRoute()
-  const [summary, setSummary] = useState<{ session: CompletedSession; events: string[] }>()
+  const [summary, setSummary] = useState<{ session: CompletedSession; events: string[]; undo?: FinishUndo }>()
   const worldId = 'worldId' in route ? route.worldId : undefined
   const world = worlds.find((w) => w.id === worldId && w.playable)
   // A link to a world that doesn't exist (or isn't open yet) lands on Home.
@@ -48,14 +48,25 @@ export function App() {
     return (
       <ActiveSessionView
         active={active}
-        onFinished={(s, events) => {
-          setSummary({ session: s, events })
+        onFinished={(s, events, undo) => {
+          setSummary({ session: s, events, undo })
           if (s.worldId) go({ view: 'world', worldId: s.worldId })
         }}
       />
     )
   }
-  if (summary) return <Summary session={summary.session} events={summary.events} onClose={() => setSummary(undefined)} />
+  if (summary) {
+    const { undo } = summary
+    return (
+      <Summary
+        session={summary.session}
+        events={summary.events}
+        onClose={() => setSummary(undefined)}
+        // Back into the session; the Summary goes away because a session is running again.
+        onUndo={undo && (() => useStore.getState().undoFinish(undo) && setSummary(undefined))}
+      />
+    )
+  }
 
   // World pages belong under Home in the nav.
   const section = view === 'world' || view === 'start' ? 'home' : view

@@ -46,3 +46,47 @@ describe('archiving categories', () => {
     expect(useStore.getState().categories.findIndex((c) => c.archived)).toBe(ids.length - 1)
   })
 })
+
+describe('undoFinish', () => {
+  beforeEach(() => useStore.getState().resetAll())
+
+  const finishOne = () => {
+    const st = useStore.getState()
+    st.startSession({ worldId: 'little-worlds' })
+    const active = useStore.getState().active!
+    st.saveWorld('little-worlds', { before: true })
+    const saveBefore = useStore.getState().worldSaves['little-worlds']
+    const done = st.finish()!
+    st.saveWorld('little-worlds', { after: true })
+    return { active, done, saveBefore, saveAfter: useStore.getState().worldSaves['little-worlds'] }
+  }
+
+  it('restores the session, drops the record and rolls the world back', () => {
+    const u = finishOne()
+    expect(useStore.getState().undoFinish(u)).toBe(true)
+    const s = useStore.getState()
+    expect(s.active?.id).toBe(u.active.id)
+    expect(s.sessions).toHaveLength(0)
+    expect(s.worldSaves['little-worlds']).toEqual({ before: true })
+  })
+
+  it('refuses once the world has changed since', () => {
+    const u = finishOne()
+    useStore.getState().saveWorld('little-worlds', { later: true })
+    expect(useStore.getState().undoFinish(u)).toBe(false)
+    expect(useStore.getState().sessions).toHaveLength(1)
+  })
+})
+
+describe('session edits', () => {
+  beforeEach(() => useStore.getState().resetAll())
+
+  it('corrects a session and never credits more than its span', () => {
+    useStore.setState({ sessions: [{ id: 'a', worldId: 'w', startedAt: 0, endedAt: 600_000, creditedMs: 500_000, description: 'x' }] })
+    useStore.getState().updateSession('a', { categoryId: 'reading', description: '', creditedMs: 9_000_000 })
+    const [s] = useStore.getState().sessions
+    expect(s).toEqual({ id: 'a', worldId: 'w', startedAt: 0, endedAt: 600_000, creditedMs: 600_000, categoryId: 'reading' })
+    useStore.getState().removeSession('a')
+    expect(useStore.getState().sessions).toHaveLength(0)
+  })
+})
