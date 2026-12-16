@@ -505,3 +505,10 @@ button.text.danger-text { color: #f3b5b5; margin-right: auto; }
 @media (max-width: 640px) {
   .recap-list li { grid-template-columns: 6.5rem 1fr auto; gap: 0.5rem; }
 }
+
+/* Above every screen, including a running session; modal dialogs still sit on top (top layer). */
+.storage-warning { position: fixed; z-index: 20; top: max(0.75rem, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  width: min(560px, calc(100vw - 24px)); display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.8rem 1rem;
+  background: rgb(58 34 44 / 0.96); border: 1px solid #a5525a; border-radius: var(--radius); box-shadow: var(--shadow); color: var(--text); }
+.storage-warning p { margin: 0; flex: 1; font-size: 0.92rem; line-height: 1.4; }
+.storage-warning button { flex: none; }
