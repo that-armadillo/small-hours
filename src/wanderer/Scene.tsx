@@ -5,7 +5,9 @@ import { useStore } from '../store'
 import type { SceneProps } from '../worlds'
 import type { Scene, SceneState } from './pixiScene'
 import { MS_PER_TILE, isSave, regionFor } from './save'
-import { type Soundscape, createSoundscape } from './audio'
+import { notifyIfHidden } from '../notify'
+import { SOUND_ON } from '../prefs'
+import { type Soundscape, chime, createSoundscape } from './audio'
 import { paletteFor } from './cosmetics'
 import { Biome } from './generate'
 import { tale } from './lore'
@@ -34,6 +36,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
   }
 
   const volume = useStore((s) => s.prefs.volume)
+  const arrivalAlert = useStore((s) => s.prefs.arrivalAlert)
   const soundscape = useRef<Soundscape>(undefined)
   useEffect(() => {
     const s = (soundscape.current = createSoundscape())
@@ -50,11 +53,16 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
   const [arrivalCard, setArrivalCard] = useState(false)
   useEffect(() => {
     if (state.arrived && !wasArrived.current) {
-      soundscape.current?.arrive()
+      // An opted-in "Until I arrive" alert chimes even with the scene's sound off; otherwise the scene's own chime plays.
+      if (arrivalAlert && session.untilArrival) {
+        chime(volume.master || SOUND_ON)
+        const place = journey?.destination
+        if (place && save) notifyIfHidden(`You reached ${place.name}`, tale(place.type, place.id, regionFor(save).character), session.id)
+      } else soundscape.current?.arrive()
       setArrivalCard(true)
     }
     wasArrived.current = state.arrived
-  }, [state.arrived])
+  }, [state.arrived]) // eslint-disable-line react-hooks/exhaustive-deps
   // Its own effect, so a re-run (StrictMode, a re-render) re-arms the timer instead of leaving the card up.
   useEffect(() => {
     if (!arrivalCard) return

@@ -1,5 +1,6 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { AddCategory } from '../components'
+import { askToNotify, notifyPermission } from '../notify'
 import { PRESETS } from '../prefs'
 import { exportFilename, exportSave, parseSave, type SaveData } from '../saveFile'
 import { useStore } from '../store'
@@ -160,6 +161,7 @@ export function Settings() {
         <Level label="Ambience" value={volume.ambience} onChange={(ambience) => setVolume({ ambience })} disabled={!volume.master} />
         <Level label="Footsteps" value={volume.footsteps} onChange={(footsteps) => setVolume({ footsteps })} disabled={!volume.master} />
         <p className="muted small">Soft wind, weather, footsteps and a chime on arrival in the journey scene. Off by default; it never changes your progress.</p>
+        <ArrivalAlert />
       </section>
 
       <section className="card">
@@ -185,6 +187,33 @@ export function Settings() {
         {confirming && <ResetDialog onClose={() => setConfirming(false)} />}
       </section>
     </div>
+  )
+}
+
+/** Opt-in chime plus a system notification (when the tab is hidden) for "Until I arrive" sessions. */
+function ArrivalAlert() {
+  const on = useStore((s) => s.prefs.arrivalAlert)
+  const setPrefs = useStore((s) => s.setPrefs)
+  const [permission, setPermission] = useState(notifyPermission)
+  const toggle = async (next: boolean) => {
+    setPrefs({ arrivalAlert: next })
+    // Asked here, from the click, never at arrival time.
+    if (next) setPermission(await askToNotify())
+  }
+  return (
+    <>
+      <label>
+        <input type="checkbox" checked={on} onChange={(e) => void toggle(e.target.checked)} /> Chime when I arrive
+      </label>
+      <p className="muted small">
+        For "Until I arrive" sessions, even with the volume off.{' '}
+        {!on ? 'Also sends a notification if Small Hours is in the background.'
+          : permission === 'granted' ? 'A notification comes too if Small Hours is in the background.'
+          : permission === 'denied' ? 'Notifications are blocked for this site, so only the chime plays.'
+          : permission === 'unsupported' ? "This browser can't show notifications, so only the chime plays."
+          : 'Notifications are not allowed yet, so only the chime plays.'}
+      </p>
+    </>
   )
 }
 

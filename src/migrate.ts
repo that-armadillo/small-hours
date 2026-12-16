@@ -24,6 +24,7 @@ export function migrate(persisted: unknown, version: number): unknown {
   }
   if (version < 5) {
     // v4 -> v5: the on/off `sound` switch becomes a master volume in prefs (on carries over as SOUND_ON, off as 0).
+    // Sessions may now carry `untilArrival: true`; older ones simply have none.
     const { sound, ...rest } = state
     const prefs = normalizePrefs(rest.prefs)
     state = { ...rest, prefs: { ...prefs, volume: { ...prefs.volume, master: sound === true ? SOUND_ON : 0 } } }

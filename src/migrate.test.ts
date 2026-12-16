@@ -18,7 +18,7 @@ describe('migrate', () => {
   it('adds default prefs to a v2 blob and keeps valid ones', () => {
     expect(migrate(v1, 2)).toEqual({ ...v1, prefs: DEFAULT_PREFS })
     const chosen = { ...v1, prefs: { motion: 'reduce', categoryId: 'focus', duration: 25 } }
-    expect(migrate(chosen, 2)).toEqual({ ...v1, prefs: { ...chosen.prefs, volume: DEFAULT_PREFS.volume } })
+    expect(migrate(chosen, 2)).toEqual({ ...v1, prefs: { ...DEFAULT_PREFS, ...chosen.prefs } })
   })
 
   it('repairs bad prefs field by field', () => {

@@ -21,10 +21,12 @@ export interface Prefs {
   categoryId?: string
   duration: DurationPref
   volume: Volume
+  /** Chime, and notify when the tab is hidden, when an "Until I arrive" session gets there. Opt-in. */
+  arrivalAlert: boolean
 }
 
 export const DEFAULT_VOLUME: Volume = { master: 0, ambience: 1, footsteps: 1 }
-export const DEFAULT_PREFS: Prefs = { motion: 'system', duration: 'goal', volume: DEFAULT_VOLUME }
+export const DEFAULT_PREFS: Prefs = { motion: 'system', duration: 'goal', volume: DEFAULT_VOLUME, arrivalAlert: false }
 
 const level = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback)
 
@@ -48,5 +50,6 @@ export function normalizePrefs(value: unknown): Prefs {
     ...(typeof v.categoryId === 'string' && { categoryId: v.categoryId }),
     duration: duration === 'goal' || duration === 'open' || PRESETS.includes(duration as (typeof PRESETS)[number]) ? (duration as DurationPref) : DEFAULT_PREFS.duration,
     volume: normalizeVolume(v.volume),
+    arrivalAlert: v.arrivalAlert === true,
   }
 }

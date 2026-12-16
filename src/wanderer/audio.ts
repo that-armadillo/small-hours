@@ -98,6 +98,40 @@ function noiseBuffer(c: AudioContext, seconds: number) {
   return buf
 }
 
+/**
+ * The arrival chime on its own, straight to the speakers, so an opted-in alert plays even with the scene's sound off.
+ * Best-effort like everything here: no gesture yet or no WebAudio means silence.
+ */
+export function chime(level: number) {
+  try {
+    const c = context()
+    if (!c || level <= 0) return
+    const out = c.createGain()
+    out.gain.value = level
+    out.connect(c.destination)
+    playChime(c, out)
+    setTimeout(() => out.disconnect(), 2500)
+  } catch {
+    // Silent on failure.
+  }
+}
+
+/** Two soft rising notes, a fifth apart. */
+function playChime(c: AudioContext, out: AudioNode) {
+  const t = c.currentTime
+  for (const [i, hz] of [523.25, 783.99].entries()) {
+    const osc = c.createOscillator()
+    const env = c.createGain()
+    osc.frequency.value = hz
+    env.gain.setValueAtTime(0.0001, t + i * 0.18)
+    env.gain.exponentialRampToValueAtTime(0.12, t + i * 0.18 + 0.03)
+    env.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 1.4)
+    osc.connect(env).connect(out)
+    osc.start(t + i * 0.18)
+    osc.stop(t + i * 0.18 + 1.5)
+  }
+}
+
 export function createSoundscape(): Soundscape {
   let rig: ReturnType<typeof build> | undefined
   let state: SoundState | undefined
@@ -317,19 +351,7 @@ export function createSoundscape(): Soundscape {
     arrive() {
       try {
         if (!rig || !state || !audible(state)) return
-        const { c, master } = rig
-        const t = c.currentTime
-        for (const [i, hz] of [523.25, 783.99].entries()) {
-          const osc = c.createOscillator()
-          const env = c.createGain()
-          osc.frequency.value = hz
-          env.gain.setValueAtTime(0.0001, t + i * 0.18)
-          env.gain.exponentialRampToValueAtTime(0.12, t + i * 0.18 + 0.03)
-          env.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 1.4)
-          osc.connect(env).connect(master)
-          osc.start(t + i * 0.18)
-          osc.stop(t + i * 0.18 + 1.5)
-        }
+        playChime(rig.c, rig.master)
       } catch {
         // Silent on failure.
       }

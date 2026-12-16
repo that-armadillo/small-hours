@@ -30,6 +30,7 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
       categoryId,
       description: description.trim() || undefined,
       plannedMs: minutes && minutes * 60_000,
+      ...(duration === 'goal' && { untilArrival: true }),
       worldId: world.id,
     })
 
