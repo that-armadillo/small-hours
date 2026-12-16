@@ -6,7 +6,7 @@ import { WandererCustomize } from './wanderer/CustomizeView'
 import { WandererJournal } from './wanderer/JournalView'
 import { type PanelProps, WandererPanel } from './wanderer/Panel'
 import { WandererScene, preloadScene } from './wanderer/Scene'
-import { canStart, creditSession, destinationName, suggestedMs } from './wanderer/travel'
+import { canStart, creditSession, destinationName, suggestedMs, weekRecap } from './wanderer/travel'
 
 export interface SceneProps {
   session: ActiveSession
@@ -46,6 +46,8 @@ export interface WorldDefinition {
   startBlockedHint?: string
   /** Where the current session is headed, for display. */
   destinationName?: (save: unknown) => string | undefined
+  /** Lines for Home's weekly recap about [start, end), from the save and that week's sessions in this world. */
+  weekRecap?: (save: unknown, week: { start: number; end: number }, sessions: CompletedSession[]) => string[]
   /** Called once per finished session; returns the new save and lines for the summary. */
   onCredit?: (save: unknown, session: CompletedSession) => { save: unknown; events: string[] }
 }
@@ -86,6 +88,7 @@ export const worlds: WorldDefinition[] = [
     Scene: WandererScene,
     preloadScene,
     onCredit: creditSession,
+    weekRecap,
     suggestedMs,
     canStart,
     destinationName,

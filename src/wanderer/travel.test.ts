@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CompletedSession } from '../session/engine'
 import { distances, tileIndex } from './generate'
 import { MS_PER_TILE, newSave, regionFor } from './save'
-import { canStart, destinationName, previewJourney, routeFrom, rumour, timeToDestination, travel } from './travel'
+import { canStart, destinationName, previewJourney, routeFrom, rumour, timeToDestination, travel, weekRecap } from './travel'
 
 const session = (id: string, steps: number, extraMs = 0): CompletedSession => ({
   id, worldId: 'wanderer', startedAt: 0, endedAt: 0, creditedMs: steps * MS_PER_TILE + extraMs,
@@ -134,5 +134,25 @@ describe('canStart', () => {
     const out = travel(save, session('a', away)).save
     expect(out.destination).toBeUndefined()
     expect(canStart(out)).toBe(false)
+  })
+})
+
+describe('weekly recap lines', () => {
+  const week = { start: 1000, end: 2000 }
+  const session = (creditedMs: number) => ({ id: 'x', worldId: 'wanderer', startedAt: 0, endedAt: 1500, creditedMs })
+  it('gives distance at a tile a minute and the places reached that week', () => {
+    const save = {
+      ...newSave(1234),
+      journal: [
+        { poiId: 'a', name: 'The Old Village', type: 'village' as const, biome: 1 as const, at: 1500, creditedMs: 1, sessionId: 's1' },
+        { poiId: 'b', name: 'Too Early', type: 'cave' as const, biome: 3 as const, at: 500, creditedMs: 1, sessionId: 's2' },
+      ],
+    }
+    expect(weekRecap(save, week, [session(30 * 60_000), session(12.5 * 60_000)])).toEqual([
+      'About 42 tiles walked', '1 place reached: The Old Village',
+    ])
+  })
+  it('says nothing for an unreadable save and no walking', () => {
+    expect(weekRecap('broken', week, [session(10_000)])).toEqual([])
   })
 })

@@ -23,6 +23,8 @@ export interface Prefs {
   volume: Volume
   /** Chime, and notify when the tab is hidden, when an "Until I arrive" session gets there. Opt-in. */
   arrivalAlert: boolean
+  /** End of the week (its following Monday) whose recap was dismissed on Home. */
+  recapDismissed?: number
 }
 
 export const DEFAULT_VOLUME: Volume = { master: 0, ambience: 1, footsteps: 1 }
@@ -51,5 +53,6 @@ export function normalizePrefs(value: unknown): Prefs {
     duration: duration === 'goal' || duration === 'open' || PRESETS.includes(duration as (typeof PRESETS)[number]) ? (duration as DurationPref) : DEFAULT_PREFS.duration,
     volume: normalizeVolume(v.volume),
     arrivalAlert: v.arrivalAlert === true,
+    ...(typeof v.recapDismissed === 'number' && Number.isFinite(v.recapDismissed) && { recapDismissed: v.recapDismissed }),
   }
 }

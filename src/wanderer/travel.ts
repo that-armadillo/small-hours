@@ -148,6 +148,19 @@ export function destinationName(save: unknown): string | undefined {
   return poi && (save.explored[tileIndex(poi.x, poi.y)] === '1' ? poi.name : rumour(poi.biome))
 }
 
+/**
+ * Home's weekly recap lines. Distance is credited time at one tile a minute, so it is "about": time with no
+ * destination is banked rather than walked. Places come from journal arrivals in the week.
+ */
+export function weekRecap(save: unknown, week: { start: number; end: number }, sessions: CompletedSession[]): string[] {
+  const lines: string[] = []
+  const tiles = Math.floor(sessions.reduce((t, s) => t + s.creditedMs, 0) / MS_PER_TILE)
+  if (tiles) lines.push(`About ${tiles} ${tiles === 1 ? 'tile' : 'tiles'} walked`)
+  const reached = (isSave(save) ? save.journal ?? [] : []).filter((e) => e.at >= week.start && e.at < week.end)
+  if (reached.length) lines.push(`${reached.length === 1 ? '1 place' : `${reached.length} places`} reached: ${reached.map((e) => e.name).join(', ')}`)
+  return lines
+}
+
 /** Share of a region that must be uncovered before the road onward opens. */
 export const MOVE_ON_PCT = 50
 

@@ -1,5 +1,6 @@
 import { duration, totalMs, useCategoryName } from '../components'
 import { describeStart, sameAsLast } from '../quickStart'
+import { showRecap, weekRecap } from '../recap'
 import { useStore } from '../store'
 import { useEffect } from 'react'
 import { type WorldDefinition, startAllowed, warmScene, worlds } from '../worlds'
@@ -36,6 +37,8 @@ export function Home({ onOpenWorld, onStartWorld }: Props) {
         </p>
       </section>
 
+      <Recap />
+
       {resume && <Continue world={resume} save={saves[resume.id]} onOpen={() => onOpenWorld(resume.id)} onStart={() => onStartWorld(resume.id)} />}
 
       <section>
@@ -59,6 +62,48 @@ export function Home({ onOpenWorld, onStartWorld }: Props) {
         </div>
       </section>
     </>
+  )
+}
+
+/** Last week at a glance, from the start of a new week until dismissed. No streaks, no comparisons. */
+function Recap() {
+  const sessions = useStore((s) => s.sessions)
+  const saves = useStore((s) => s.worldSaves)
+  const dismissed = useStore((s) => s.prefs.recapDismissed)
+  const setPrefs = useStore((s) => s.setPrefs)
+  const categoryName = useCategoryName()
+  const recap = weekRecap(sessions, Date.now())
+  if (!recap || !showRecap(recap, dismissed)) return null
+  const inWeek = (w: string) => sessions.filter((s) => s.worldId === w && s.endedAt >= recap.start && s.endedAt < recap.end)
+  const worldLines = worlds.flatMap((w) => {
+    const list = inWeek(w.id)
+    const lines = list.length && w.weekRecap ? w.weekRecap(saves[w.id], recap, list) : []
+    return lines.map((line) => ({ key: `${w.id}-${line}`, world: w.name, line }))
+  })
+  return (
+    <section className="card recap" aria-labelledby="recap-title">
+      <div className="section-head">
+        <p className="eyebrow" id="recap-title">Last week</p>
+        <button className="text" onClick={() => setPrefs({ recapDismissed: recap.end })}>Dismiss</button>
+      </div>
+      <strong className="recap-total">
+        {duration(recap.totalMs)} across {recap.sessions} {recap.sessions === 1 ? 'session' : 'sessions'}
+      </strong>
+      <ul className="recap-list">
+        {recap.byActivity.map((a) => (
+          <li key={a.categoryId ?? 'none'}>
+            <span>{categoryName(a.categoryId)}</span>
+            <span className="recap-bar" aria-hidden="true"><span style={{ width: `${(100 * a.ms) / recap.byActivity[0].ms}%` }} /></span>
+            <span className="muted">{duration(a.ms)}</span>
+          </li>
+        ))}
+      </ul>
+      {worldLines.length > 0 && (
+        <ul className="recap-world muted small">
+          {worldLines.map((l) => <li key={l.key}>{l.world}: {l.line}</li>)}
+        </ul>
+      )}
+    </section>
   )
 }
 

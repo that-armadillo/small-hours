@@ -14,3 +14,10 @@ describe('normalizePrefs', () => {
     expect(normalizePrefs({ arrivalAlert: true }).arrivalAlert).toBe(true)
   })
 })
+
+describe('recap dismissal', () => {
+  it('keeps a dismissed week and drops anything else', () => {
+    expect(normalizePrefs({ recapDismissed: 1_700_000_000_000 }).recapDismissed).toBe(1_700_000_000_000)
+    expect('recapDismissed' in normalizePrefs({ recapDismissed: 'last week' })).toBe(false)
+  })
+})

@@ -482,3 +482,18 @@ button.text.danger-text { color: #f3b5b5; margin-right: auto; }
 .atlas-head .eyebrow { margin: 0; font-size: 0.75rem; }
 .atlas-head h3 { margin: 0; font-size: 1.2rem; font-weight: 600; }
 .atlas-keepsakes { margin: 0; }
+
+/* Weekly recap on Home: total, time per activity, and a line or two from each world. */
+.recap { margin: -1rem 0 2.5rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.recap + .continue { margin-top: -1.5rem; }
+.recap .section-head { margin: 0; justify-content: space-between; }
+.recap .eyebrow { margin: 0; }
+.recap-total { font-size: 1.15rem; font-weight: 600; }
+.recap-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.recap-list li { display: grid; grid-template-columns: minmax(7rem, 11rem) 1fr auto; align-items: center; gap: 0.75rem; }
+.recap-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.recap-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent-grad); }
+.recap-world { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+@media (max-width: 640px) {
+  .recap-list li { grid-template-columns: 6.5rem 1fr auto; gap: 0.5rem; }
+}
