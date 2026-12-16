@@ -103,3 +103,17 @@ describe('rehydrating saved prefs', () => {
     expect(prefs.volume).toEqual(DEFAULT_PREFS.volume)
   })
 })
+
+describe('resetAll', () => {
+  it('clears session-derived prefs while keeping volume and motion', () => {
+    useStore.setState({
+      prefs: { ...DEFAULT_PREFS, categoryId: 'custom-cat', recapDismissed: 12345, motion: 'reduce', volume: { master: 0.4, ambience: 0.5, footsteps: 0.6 } },
+    })
+    useStore.getState().resetAll()
+    const { prefs } = useStore.getState()
+    expect(prefs.categoryId).toBeUndefined()
+    expect(prefs.recapDismissed).toBeUndefined()
+    expect(prefs.motion).toBe('reduce')
+    expect(prefs.volume).toEqual({ master: 0.4, ambience: 0.5, footsteps: 0.6 })
+  })
+})

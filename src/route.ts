@@ -6,7 +6,13 @@ export type Route =
 export function parseRoute(hash: string): Route {
   const [a, b, c] = hash.replace(/^#\/?/, '').split('/')
   if (a === 'history' || a === 'settings') return { view: a }
-  if (a === 'w' && b) return { view: c === 'start' || c === 'atlas' ? c : 'world', worldId: decodeURIComponent(b) }
+  if (a === 'w' && b) {
+    try {
+      return { view: c === 'start' || c === 'atlas' ? c : 'world', worldId: decodeURIComponent(b) }
+    } catch {
+      return { view: 'home' }
+    }
+  }
   return { view: 'home' }
 }
 

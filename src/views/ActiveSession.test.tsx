@@ -81,4 +81,10 @@ describe('session heartbeat', () => {
     vi.advanceTimersByTime(60_000)
     expect(seen()).toBe(T0)
   })
+
+  it('freezes displayed timer at lastSeenAt when a session is stale', () => {
+    const old = T0 - STALE_MS - 60_000
+    const { getByRole } = mount(old)
+    expect(getByRole('timer').textContent).toBe('00:00')
+  })
 })

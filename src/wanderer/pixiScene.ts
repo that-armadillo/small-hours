@@ -45,7 +45,7 @@ interface Layer {
   /** Snow on peak tips. */
   snow?: boolean
   /** Ground scatter: flowers, mushrooms. */
-  deco?: { colors: number[]; count: number }
+  deco?: { colors: number[]; count: number; stem?: number }
 }
 
 const BIOMES: Record<number, Layer[]> = {
@@ -54,7 +54,7 @@ const BIOMES: Record<number, Layer[]> = {
     { kind: 'hills', color: 0x5d7f4d, base: 208, amp: 22, speed: 0.25 },
     { kind: 'bushes', color: 0x4f7a3f, base: 238, amp: 9, speed: 0.55, count: 10 },
     { kind: 'flat', color: 0x6f9a4f, base: GROUND, amp: 0, speed: 1, count: 40, fleck: 0x8cb565,
-      deco: { colors: [0xf3ece0, 0xe8c25a, 0xd9708a], count: 26 } },
+      deco: { colors: [0xf3ece0, 0xe8c25a, 0xd9708a], count: 26, stem: 0x3f6b3c } },
   ],
   [Biome.Forest]: [
     { kind: 'hills', color: 0x3e3d62, base: 175, amp: 30, speed: 0.08 },
@@ -62,7 +62,7 @@ const BIOMES: Record<number, Layer[]> = {
     { kind: 'trees', color: 0x1f3a22, base: 240, amp: 70, speed: 0.6, count: 12 },
     { kind: 'bushes', color: 0x24472a, base: 246, amp: 8, speed: 0.8, count: 8 },
     { kind: 'flat', color: 0x3f6b3c, base: GROUND, amp: 0, speed: 1, count: 40, fleck: 0x5a8a4c,
-      deco: { colors: [0xc9553f, 0xe8dcc0, 0x7a6ac0], count: 16 } },
+      deco: { colors: [0xc9553f, 0xe8dcc0, 0x7a6ac0], count: 16, stem: 0x3f6b3c } },
   ],
   [Biome.Hills]: [
     { kind: 'peaks', color: 0x4b4a70, base: 175, amp: 80, speed: 0.08, snow: true },
@@ -121,16 +121,17 @@ function drawStrip(g: Graphics, l: Layer, seed: number) {
     g.rect(0, l.base, W, H).fill(l.color)
     // Stepped mounds read as round at this resolution; rocks are flatter and get a light top edge.
     const tiers = l.kind === 'bushes' ? [0.55, 0.85, 1] : [0.4, 0.75, 1]
+    const rocks: { cx: number; r: number; topY: number }[] = []
     for (let i = 0; i < (l.count ?? 0); i++) {
       const cx = rnd() * W
       const r = l.amp * (0.7 + rnd() * 0.7)
       const th = (l.kind === 'bushes' ? r : r * 0.6) / tiers.length
       tiers.forEach((w, k) => g.rect(cx - r * w, l.base - (k + 1) * th, 2 * r * w, th + 1))
+      if (l.kind === 'rocks') rocks.push({ cx, r, topY: l.base - r * 0.6 })
     }
     g.fill(l.color)
     if (l.kind === 'rocks') {
-      const rnd2 = mulberry32(seed + 5)
-      for (let i = 0; i < (l.count ?? 0); i++) g.rect(rnd2() * W, l.base - l.amp * 0.5, 5, 2)
+      for (const { cx, r, topY } of rocks) g.rect(cx - r * 0.35, topY + 1, Math.max(4, r * 0.7), 2)
       g.fill(l.fleck ?? l.color)
     }
   } else {
@@ -141,7 +142,7 @@ function drawStrip(g: Graphics, l: Layer, seed: number) {
     for (let i = 0; i < (d?.count ?? 0); i++) {
       const x = rnd() * W
       const y = l.base + 6 + rnd() * 34
-      g.rect(x, y, 1, 3).fill(0x3f6b3c) // stem
+      if (d?.stem !== undefined) g.rect(x, y, 1, 3).fill(d.stem) // stem
       g.rect(x - 1, y - 2, 3, 2).fill(d!.colors[i % d!.colors.length])
     }
   }
@@ -244,7 +245,7 @@ function buildLandmark(type: PoiType) {
       break
     case 'shrine':
       r(-14, -40, 4, 40, 0xb0413e); r(10, -40, 4, 40, 0xb0413e); r(-20, -46, 40, 5, 0xb0413e); r(-16, -36, 32, 3, 0xb0413e)
-      r(-3, -22, 6, 6, 0xf3ece0); r(-5, 0, 10, 4, STONE)
+      r(-3, -22, 6, 6, 0xf3ece0); r(-5, -4, 10, 4, STONE)
       break
     case 'ancient-tree':
       r(-9, -64, 18, 64, 0x5a3e2b); r(-18, -6, 36, 6, 0x5a3e2b)
@@ -327,7 +328,23 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   app.ticker.maxFPS = 30
   const canvas = app.canvas
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.5s'
-  host.appendChild(canvas)
+  const onContextLost = (e: Event) => {
+    e.preventDefault()
+    canvas.style.opacity = '0'
+  }
+  const onContextRestored = () => {
+    canvas.style.opacity = '1'
+  }
+  canvas.addEventListener('webglcontextlost', onContextLost)
+  canvas.addEventListener('webglcontextrestored', onContextRestored)
+  try {
+    host.appendChild(canvas)
+  } catch (e) {
+    canvas.removeEventListener('webglcontextlost', onContextLost)
+    canvas.removeEventListener('webglcontextrestored', onContextRestored)
+    app.destroy(true, { children: true })
+    throw e
+  }
   requestAnimationFrame(() => (canvas.style.opacity = '1'))
 
   const root = new Container()
@@ -346,7 +363,10 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   const stars = new Graphics()
   for (let i = 0; i < 60; i++) stars.rect(rnd() * W, rnd() * 150, 1.5, 1.5)
   stars.fill(0xf3ece0)
-  const moon = new Graphics().circle(0, 0, 11).fill(0xf3ece0).circle(4, -3, 10).fill(0x1b1a2e)
+  const p1x = 9.675, p1y = 5.234, p2x = -2.315, p2y = -10.754
+  const a1 = Math.atan2(p1y, p1x), a2 = Math.atan2(p2y, p2x)
+  const b1 = Math.atan2(p1y + 3, p1x - 4), b2 = Math.atan2(p2y + 3, p2x - 4)
+  const moon = new Graphics().arc(0, 0, 11, a1, a2, false).arc(4, -3, 10, b2, b1, true).closePath().fill(0xf3ece0)
   moon.y = 48
   root.addChildAt(stars, 1)
   root.addChildAt(moon, 2)
@@ -359,10 +379,14 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     for (const dx of [0, W]) clouds.rect(cx + dx, cy, w, 12).rect(cx + dx + 14, cy - 8, 50, 10) // second copy keeps the drift seamless
   }
   clouds.fill(0xe8e4f0)
-  const mist = new Graphics().rect(-W, 150, W * 5, 130).fill(0xdfe3ee)
-  const aboveLayers = root.children.length
-  root.addChildAt(clouds, aboveLayers)
-  root.addChildAt(mist, aboveLayers)
+  root.addChildAt(clouds, 3)
+
+  const mist = new Graphics()
+  for (let i = 0; i < 8; i++) {
+    const y0 = 140 + i * 20
+    mist.rect(-W, y0, W * 5, 20).fill({ color: 0xdfe3ee, alpha: 0.15 + (i / 7) * 0.85 })
+  }
+  root.addChildAt(mist, root.children.length)
 
   const landmarks = ([
     'watchtower', 'ruins', 'village', 'campsite', 'windmill', 'orchard', 'clearing', 'shrine', 'ancient-tree',
@@ -398,6 +422,9 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   let offset = 0
   let speed = 0
   let t = 0
+  let drift = 0
+  let rainDrawn = false
+  let snowDrawn = false
   let cheerUntil = 0
   let wasArrived = false
   let restSince = 0
@@ -412,14 +439,16 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
 
   const layout = () => {
     const s = app.screen.height / H
+    const viewW = app.screen.width / s
     root.scale.set(s)
-    traveler.c.x = Math.max(60, (app.screen.width / s) * 0.4)
-    for (const l of landmarks) l.g.x = traveler.c.x + 100
-    tent.x = traveler.c.x + 40
-    flame.x = glow.x = traveler.c.x + 26
+    traveler.c.x = viewW < 220 ? Math.max(28, viewW * 0.25) : Math.max(60, viewW * 0.4)
+    const landmarkX = Math.min(traveler.c.x + 100, viewW - 36)
+    for (const l of landmarks) l.g.x = landmarkX
+    tent.x = Math.min(traveler.c.x + 40, viewW - 40)
+    flame.x = glow.x = Math.min(traveler.c.x + 26, viewW - 20)
     flame.y = GROUND + 4
     glow.y = GROUND - 6
-    moon.x = (app.screen.width / s) * 0.75
+    moon.x = viewW * 0.75
   }
   layout()
   app.renderer.on('resize', layout)
@@ -466,7 +495,7 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     stormAmt += ((weather === 'storm' ? 1 : 0) - stormAmt) * ease2
     mistAmt += ((weather === 'mist' ? 1 : 0) - mistAmt) * ease2
     // Reduced motion freezes the drifting layers (clouds, rain, snow) where they are; weather still shows.
-    const drift = state.reduced ? 0 : t
+    if (!state.reduced) drift += dt
     const night = Math.max(0, dark - 0.3) / 0.7
     stars.alpha = moon.alpha = night * (1 - cloud * 0.85)
     clouds.alpha = cloud * 0.55
@@ -480,8 +509,8 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     flame.alpha = camp
     flame.scale.y = flick
     glow.alpha = camp * (0.15 + 0.35 * dark) * flick
-    rain.clear()
     if (rainAmt > 0.02) {
+      rain.clear()
       const w = app.screen.width / root.scale.x
       for (const d of drops) {
         const x = d.x * w
@@ -489,9 +518,13 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
         rain.moveTo(x, y).lineTo(x - 2, y + 8)
       }
       rain.stroke({ width: 1, color: 0xaac4e0, alpha: 0.55 * rainAmt })
+      rainDrawn = true
+    } else if (rainDrawn) {
+      rain.clear()
+      rainDrawn = false
     }
-    snow.clear()
     if (snowAmt > 0.02) {
+      snow.clear()
       const w = app.screen.width / root.scale.x
       for (const d of drops) {
         const x = d.x * w + Math.sin(drift * 0.8 + d.y * 20) * 6
@@ -499,6 +532,10 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
         snow.circle(x, y, d.v > 1.1 ? 1.6 : 1)
       }
       snow.fill({ color: 0xf4f8ff, alpha: 0.8 * snowAmt })
+      snowDrawn = true
+    } else if (snowDrawn) {
+      snow.clear()
+      snowDrawn = false
     }
     // Lightning: the same wall-clock strikes the sound uses. Skipped when motion is reduced, since flashes are the harshest motion here.
     const hit = strikeAt(now)
@@ -520,6 +557,8 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     },
     destroy: () => {
       document.removeEventListener('visibilitychange', onVisibility)
+      canvas.removeEventListener('webglcontextlost', onContextLost)
+      canvas.removeEventListener('webglcontextrestored', onContextRestored)
       app.destroy(true, { children: true })
     },
   }

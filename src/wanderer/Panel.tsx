@@ -212,6 +212,8 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
   const panBy = (dx: number, dy: number) => size && view && glide(clampView({ ...view, x: view.x + dx, y: view.y + dy }, size.w, size.h, WORLD))
 
   const onPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (e.target instanceof Element && e.target.closest('.map-controls')) return
     const g = gesture.current
     cancelAnimationFrame(raf.current)
     g.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -232,10 +234,11 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
       g.moved += Math.abs(dx) + Math.abs(dy)
       // Capture only once it's a drag, so a plain click still reaches the marker underneath.
       if (g.moved > 5) {
-        e.currentTarget.setPointerCapture(e.pointerId)
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId)
         setView((v) => v && clampView({ ...v, x: v.x + dx, y: v.y + dy }, s.w, s.h, WORLD))
       }
     } else if (g.pointers.size === 2) {
+      if (!e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId)
       const [a, b] = [...g.pointers.values()]
       const d = Math.hypot(a.x - b.x, a.y - b.y)
       const r = e.currentTarget.getBoundingClientRect()
@@ -282,6 +285,7 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
+        onLostPointerCapture={onPointerEnd}
         onKeyDown={onKeyDown}
       >
         {view && (

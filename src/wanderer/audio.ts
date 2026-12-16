@@ -192,6 +192,7 @@ export function createSoundscape(): Soundscape {
     creekBurble.gain.value = 0.6
     const creekGain = c.createGain()
     creekGain.gain.value = 0
+    const creekLfos: OscillatorNode[] = []
     for (const [hz, amt] of [[3.1, 0.25], [5.7, 0.15]]) {
       const o = c.createOscillator()
       const g = c.createGain()
@@ -199,6 +200,7 @@ export function createSoundscape(): Soundscape {
       g.gain.value = amt
       o.connect(g).connect(creekBurble.gain)
       o.start()
+      creekLfos.push(o)
     }
     creekSrc.connect(creekBand).connect(creekBurble).connect(creekGain).connect(amb)
     creekSrc.start(0, 1)
@@ -218,11 +220,11 @@ export function createSoundscape(): Soundscape {
     cricket.connect(chop).connect(cricketGain).connect(amb)
     cricket.start()
     chopLfo.start()
-    return { c, noise, master, amb, stepBus, lowpass, swell, depth, wind, lfo, rainSrc, rainGain, creekSrc, creekGain, cricket, chopLfo, cricketGain }
+    return { c, noise, master, amb, stepBus, lowpass, swell, depth, wind, lfo, rainSrc, rainGain, creekSrc, creekGain, creekLfos, cricket, chopLfo, cricketGain }
   }
 
   const footstep = () => {
-    if (!rig) return
+    if (!rig || rig.c.state !== 'running') return
     const { c, noise, stepBus } = rig
     const src = c.createBufferSource()
     src.buffer = noise
@@ -240,7 +242,7 @@ export function createSoundscape(): Soundscape {
 
   /** A short phrase of two to four rising or falling notes. Hills birds are lower and slower. */
   const chirp = (low: boolean) => {
-    if (!rig) return
+    if (!rig || rig.c.state !== 'running') return
     const { c, amb } = rig
     const t0 = c.currentTime
     const base = (low ? 1400 : 2400) + Math.random() * (low ? 400 : 1600)
@@ -263,10 +265,11 @@ export function createSoundscape(): Soundscape {
 
   /** Low rolling rumble, arriving after the flash like real thunder. */
   const thunder = (delay: number) => {
-    if (!rig) return
+    if (!rig || rig.c.state !== 'running') return
     const { c, noise, amb } = rig
     const src = c.createBufferSource()
     src.buffer = noise
+    src.loop = true
     const low = c.createBiquadFilter()
     low.type = 'lowpass'
     low.frequency.value = 180
@@ -283,14 +286,14 @@ export function createSoundscape(): Soundscape {
   let lastStrike = Date.now()
   /** Once a second: birds by chance, and thunder for any strike that has just happened. */
   const nature = () => {
-    if (!rig || !state || !audible(state)) return
+    if (!rig || rig.c.state !== 'running' || !state || !audible(state)) return
     const now = Date.now()
     const weather = weatherAt(now, state.biome)
     const mix = mixFor(state.biome, !!state.nearWater, weather, daylight(now))
     if (Math.random() < mix.birds) chirp(state.biome === Biome.Hills)
     if (weather === 'storm') {
-      const hit = strikeAt(now)
-      if (hit !== undefined && hit <= now && hit > lastStrike && now - hit < STRIKE_MS) {
+      const hit = [strikeAt(now), strikeAt(now - STRIKE_MS)].find((h) => h !== undefined && h <= now && h > lastStrike && now - h < STRIKE_MS)
+      if (hit !== undefined) {
         lastStrike = hit
         thunder(1.2 + Math.random() * 2.5)
       }
@@ -330,10 +333,15 @@ export function createSoundscape(): Soundscape {
             // No gesture yet (e.g. after a reload): try again on the next one.
             if (audible(s) && !retry && typeof window !== 'undefined') {
               retry = () => {
+                if (retry) {
+                  window.removeEventListener('pointerdown', retry)
+                  window.removeEventListener('keydown', retry)
+                }
                 retry = undefined
                 if (state) this.update(state)
               }
-              window.addEventListener('pointerdown', retry, { once: true })
+              window.addEventListener('pointerdown', retry)
+              window.addEventListener('keydown', retry)
             }
             return
           }
@@ -379,7 +387,10 @@ export function createSoundscape(): Soundscape {
     },
     destroy() {
       dead = true
-      if (retry) window.removeEventListener('pointerdown', retry)
+      if (retry) {
+        window.removeEventListener('pointerdown', retry)
+        window.removeEventListener('keydown', retry)
+      }
       retry = undefined
       clearInterval(steps)
       clearInterval(tick)
@@ -389,6 +400,7 @@ export function createSoundscape(): Soundscape {
         rig?.lfo.stop()
         rig?.rainSrc.stop()
         rig?.creekSrc.stop()
+        for (const o of rig?.creekLfos ?? []) o.stop()
         rig?.cricket.stop()
         rig?.chopLfo.stop()
         rig?.master.disconnect()

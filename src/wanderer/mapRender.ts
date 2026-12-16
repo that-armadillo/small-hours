@@ -93,7 +93,7 @@ export function drawTerrain(ctx: CanvasRenderingContext2D, region: Region, explo
           fill(px, py, '#6f6350', [[3, 10, 3, 2], [9, 5, 2, 2]])
         }
         for (const [dx, dy, edge] of NEIGHBOURS) {
-          if (biomeAt(x + dx, y + dy) === Biome.Water) fill(px, py, '#c9b98a', [edge]) // sandy shore
+          if (biomeAt(x + dx, y + dy) === Biome.Water && seen(x + dx, y + dy)) fill(px, py, '#c9b98a', [edge]) // sandy shore
         }
       }
 

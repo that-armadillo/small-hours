@@ -125,7 +125,7 @@ export const useStore = create<Data & Actions>()(
             list.splice(Math.max(0, Math.min(to, list.length)), 0, item)
             return { categories: list }
           }),
-        resetAll: () => set({ categories: defaultCategories, sessions: [], active: undefined, worldSaves: {} }),
+        resetAll: () => set((s) => ({ categories: defaultCategories, sessions: [], active: undefined, worldSaves: {}, prefs: { ...s.prefs, categoryId: undefined, recapDismissed: undefined } })),
         importSave: (data) => set({ ...data, active: undefined }),
         saveWorld: (id, save) => set((s) => ({ worldSaves: { ...s.worldSaves, [id]: save } })),
         setVolume: (patch) => set((s) => ({ prefs: { ...s.prefs, volume: { ...s.prefs.volume, ...patch } } })),
