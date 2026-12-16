@@ -69,7 +69,7 @@ export function App() {
   }
 
   // World pages belong under Home in the nav.
-  const section = view === 'world' || view === 'start' ? 'home' : view
+  const section = view === 'world' || view === 'start' || view === 'atlas' ? 'home' : view
 
   return (
     <div className="shell">
@@ -94,6 +94,12 @@ export function App() {
         )}
         {view === 'world' && world && (
           <WorldHome world={world} onStart={() => go({ view: 'start', worldId: world.id })} onBack={() => go({ view: 'home' })} />
+        )}
+        {view === 'atlas' && world?.Atlas && (
+          <>
+            <button className="text back" onClick={() => go({ view: 'world', worldId: world.id })}>← {world.name}</button>
+            <world.Atlas />
+          </>
         )}
         {view === 'start' && world && <StartSession world={world} onCancel={() => go({ view: 'world', worldId: world.id })} />}
         {view === 'history' && <History />}

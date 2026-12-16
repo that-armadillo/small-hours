@@ -470,3 +470,15 @@ button.text.danger-text { color: #f3b5b5; margin-right: auto; }
 .level input[type="range"] { width: 100%; accent-color: var(--accent); }
 .level input:disabled { opacity: 0.45; }
 .level output { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Region atlas: one card per region, the current one first. */
+.text-link { display: inline-block; margin-top: 0.5rem; color: var(--accent); text-decoration: none; font-weight: 500; }
+.text-link:hover, .text-link:focus-visible { text-decoration: underline; }
+.atlas-title { font-size: 1.5rem; color: var(--text); margin: 0 0 0.35rem; }
+.atlas { list-style: none; padding: 0; margin: 1.25rem 0 2.5rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
+.atlas-region { display: flex; flex-direction: column; gap: 0.85rem; }
+.atlas-region.is-current { border-color: rgb(242 184 128 / 0.45); }
+.atlas-head { display: flex; flex-direction: column; gap: 0.15rem; }
+.atlas-head .eyebrow { margin: 0; font-size: 0.75rem; }
+.atlas-head h3 { margin: 0; font-size: 1.2rem; font-weight: 600; }
+.atlas-keepsakes { margin: 0; }

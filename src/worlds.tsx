@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { ActiveSession, CompletedSession } from './session/engine'
 import { useStore } from './store'
+import { WandererAtlas } from './wanderer/AtlasView'
 import { WandererCustomize } from './wanderer/CustomizeView'
 import { WandererJournal } from './wanderer/JournalView'
 import { type PanelProps, WandererPanel } from './wanderer/Panel'
@@ -29,6 +30,8 @@ export interface WorldDefinition {
   Panel?: ComponentType<PanelProps>
   /** A list of the world's discoveries, shown on its page when present. */
   Journal?: ComponentType
+  /** A page of its own about past progress (e.g. the regions visited), linked from the world's page. */
+  Atlas?: ComponentType
   /** Cosmetic choices, shown on its page when present. */
   Customize?: ComponentType
   /** What fills the screen during a session. Worlds without one get a plain backdrop. */
@@ -78,6 +81,7 @@ export const worlds: WorldDefinition[] = [
     playable: true,
     Panel: WandererPanel,
     Journal: WandererJournal,
+    Atlas: WandererAtlas,
     Customize: WandererCustomize,
     Scene: WandererScene,
     preloadScene,

@@ -1,16 +1,17 @@
 import { dateText, duration } from '../components'
+import { routeHash } from '../route'
 import { useStore } from '../store'
 import { newestFirst } from './journal'
 import { tale, wayside } from './lore'
 import { ACHIEVEMENTS, KEEPSAKES, collected, statsFor } from './rewards'
-import { type WandererSave, isSave, regionFor } from './save'
+import { regionIndexOf } from './atlas'
+import { regionFlavour } from './generate'
+import { type WandererSave, isSave, regionFor, regionSeed } from './save'
 
 const WORLD_ID = 'wanderer'
 
-/** Places the traveler has reached, newest first. Read-only. */
-/** Journal entries keep their region in the id prefix ("r2-poi-3-4"); the first region has none. */
-const regionOf = (save: WandererSave, poiId: string) =>
-  regionFor({ ...save, region: Number(/^r(\d+)-/.exec(poiId)?.[1] ?? 0) })
+/** The character of the region a journal entry was written in, from its id prefix; no terrain is built. */
+const characterOf = (save: WandererSave, poiId: string) => regionFlavour(regionSeed(save.seed, regionIndexOf(poiId))).character.noun
 
 export function WandererJournal() {
   const raw = useStore((s) => s.worldSaves[WORLD_ID])
@@ -25,6 +26,9 @@ export function WandererJournal() {
       <p className="muted">
         {regionFor(raw).name} · {s.exploredPct}% of the map uncovered · {s.found} of {s.places} places spotted here · {s.reached} reached in all
       </p>
+      <a className="text-link" href={routeHash({ view: 'atlas', worldId: WORLD_ID })}>
+        {raw.past?.length ? `Region atlas · ${raw.past.length + 1} regions` : 'Region atlas'} <span aria-hidden="true">→</span>
+      </a>
       <div className="journal-sections">
         <details name="journal">
           <summary>Places <span className="muted">{s.reached}</span></summary>
@@ -36,7 +40,7 @@ export function WandererJournal() {
               <li key={e.poiId}>
                 <span>
                   <strong>{e.name}</strong>
-                  <span className="muted small tale">{tale(e.type, e.poiId, regionOf(raw, e.poiId).character)}</span>
+                  <span className="muted small tale">{tale(e.type, e.poiId, characterOf(raw, e.poiId))}</span>
                   {happening && <span className="small wayside">On the way: {happening}</span>}
                 </span>
                 <span className="muted">

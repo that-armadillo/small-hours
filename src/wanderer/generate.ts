@@ -146,6 +146,13 @@ const REGION_ADJECTIVES = ['Quiet', 'Long', 'Amber', 'Hushed', 'Green', 'Far', '
 const POI_COUNT = 10
 const POI_SPACING = 7
 
+/** A region's name and character, without building its terrain. On its own stream, so it never shifts where places fall. */
+export function regionFlavour(seed: number) {
+  const flavour = mulberry32(seed ^ 0x5bd1e995)
+  const character = CHARACTERS[Math.floor(flavour() * CHARACTERS.length)]
+  return { name: `The ${REGION_ADJECTIVES[Math.floor(flavour() * REGION_ADJECTIVES.length)]} ${character.noun}`, character }
+}
+
 /**
  * `idPrefix` keeps place ids unique across regions; the first region uses none, so its ids never change.
  * `version` is the save's GEN_VERSION: places fall on the same tiles (same ids) in every version, and a
@@ -161,10 +168,7 @@ export function generateRegion(seed: number, idPrefix = '', version = GEN_VERSIO
         elevation < 0.36 ? Biome.Water : elevation > 0.62 ? Biome.Hills : moisture > 0.52 ? Biome.Forest : Biome.Grass
     }
   }
-  // A separate stream, so the character never shifts where places fall.
-  const flavour = mulberry32(seed ^ 0x5bd1e995)
-  const character = CHARACTERS[Math.floor(flavour() * CHARACTERS.length)]
-  const name = `The ${REGION_ADJECTIVES[Math.floor(flavour() * REGION_ADJECTIVES.length)]} ${character.noun}`
+  const { name, character } = regionFlavour(seed)
   const region: Region = { seed, size: SIZE, tiles, start: { x: 0, y: 0 }, pois: [], name, character: character.noun }
 
   // Start in the largest connected landmass (never a lone island), on its tile nearest the centre.
