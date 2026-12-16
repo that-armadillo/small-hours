@@ -77,6 +77,25 @@ describe('undoFinish', () => {
     expect(useStore.getState().undoFinish(u)).toBe(false)
     expect(useStore.getState().sessions).toHaveLength(1)
   })
+
+  it('preserves a note edited on Summary when undoing finish', () => {
+    const u = finishOne()
+    useStore.getState().updateSession(u.done.id, { description: 'Drafted chapter 2' })
+    expect(useStore.getState().undoFinish(u)).toBe(true)
+    expect(useStore.getState().active?.description).toBe('Drafted chapter 2')
+  })
+})
+
+describe('active session description', () => {
+  beforeEach(() => useStore.getState().resetAll())
+
+  it('updates and clears the active session note', () => {
+    useStore.getState().startSession({ worldId: 'little-worlds' })
+    useStore.getState().setActiveDescription('Writing tests')
+    expect(useStore.getState().active?.description).toBe('Writing tests')
+    useStore.getState().setActiveDescription('')
+    expect(useStore.getState().active?.description).toBeUndefined()
+  })
 })
 
 describe('session edits', () => {

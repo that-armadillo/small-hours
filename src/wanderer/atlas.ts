@@ -1,10 +1,12 @@
-import { type Character, type PoiType, regionFlavour } from './generate'
+import { type Character, type Point, type PoiType, regionFlavour } from './generate'
 import { collected, exploredPercent, foundPois } from './rewards'
 import { type WandererSave, regionFor, regionSeed } from './save'
 
 /** One region on the atlas page. Presentation only: everything is read from the save, nothing is stored. */
 export interface AtlasRegion {
   index: number
+  seed: number
+  version: number
   name: string
   character: Character
   /** Share of the map uncovered, places spotted, and places in the region. */
@@ -13,8 +15,11 @@ export interface AtlasRegion {
   places: number
   /** Places reached there, and the keepsakes first picked up there. */
   reached: number
+  reachedIds: string[]
   keepsakes: PoiType[]
   current: boolean
+  explored?: string
+  position?: Point
 }
 
 /** Journal ids carry their region ("r2-poi-3-4"); the first region has no prefix. */
@@ -39,15 +44,22 @@ export function atlas(save: WandererSave): AtlasRegion[] {
     if (first) firstOfKind.set(t, regionIndexOf(first.poiId))
   }
   const entry = (index: number, nums: { pct: number; found: number; places: number }): AtlasRegion => {
-    const { name, character } = regionFlavour(regionSeed(save.seed, index))
+    const seed = regionSeed(save.seed, index)
+    const { name, character } = regionFlavour(seed)
+    const reachedEntries = journal.filter((e) => regionIndexOf(e.poiId) === index)
+    const current = index === here
     return {
       index,
+      seed,
+      version: save.version,
       name,
       character: character.noun,
       ...nums,
-      reached: journal.filter((e) => regionIndexOf(e.poiId) === index).length,
+      reached: reachedEntries.length,
+      reachedIds: reachedEntries.map((e) => e.poiId),
       keepsakes: [...firstOfKind].filter(([, r]) => r === index).map(([t]) => t),
-      current: index === here,
+      current,
+      ...(current ? { explored: save.explored, position: save.position } : {}),
     }
   }
   const pois = regionFor(save).pois

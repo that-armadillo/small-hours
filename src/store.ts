@@ -43,6 +43,7 @@ interface Actions {
   pause(): void
   resume(): void
   touch(): void
+  setActiveDescription(description: string): void
   creditUpTo(ms: number): void
   finish(): CompletedSession | undefined
   /** Puts a just-finished session back. Refuses (false) if anything has happened since. */
@@ -84,6 +85,15 @@ export const useStore = create<Data & Actions>()(
         pause: () => update(engine.pause),
         resume: () => update(engine.resume),
         touch: () => update((a, now) => ({ ...a, lastSeenAt: now })),
+        setActiveDescription: (description) =>
+          set((s) => {
+            if (!s.active) return s
+            if (!description) {
+              const { description: _, ...rest } = s.active
+              return { active: rest }
+            }
+            return { active: { ...s.active, description } }
+          }),
         creditUpTo: (ms) => update((a, now) => engine.creditUpTo(a, ms, now)),
         finish: () => {
           const { active, sessions } = get()
@@ -95,11 +105,15 @@ export const useStore = create<Data & Actions>()(
         },
         undoFinish: ({ active, done, saveBefore, saveAfter }) => {
           const { active: running, sessions, worldSaves } = get()
+          const latest = sessions.at(-1)
           // Only while nothing has moved on: no new session, this one still the latest, the world exactly as the credit left it.
-          if (running || sessions.at(-1)?.id !== done.id || worldSaves[done.worldId] !== saveAfter) return false
+          if (running || latest?.id !== done.id || worldSaves[done.worldId] !== saveAfter) return false
+          const reopened = engine.reopen(active, done.endedAt, Date.now())
+          if (latest.description) reopened.description = latest.description
+          else delete reopened.description
           const { [done.worldId]: _, ...others } = worldSaves
           set({
-            active: engine.reopen(active, done.endedAt, Date.now()),
+            active: reopened,
             sessions: sessions.slice(0, -1),
             worldSaves: saveBefore === undefined ? others : { ...worldSaves, [done.worldId]: saveBefore },
           })

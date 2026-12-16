@@ -282,9 +282,11 @@ ul.chips .chip { cursor: default; }
 .summary-time { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; margin: 0.75rem 0 1.5rem; }
 .summary-time strong { font-size: clamp(2.6rem, 10vw, 3.5rem); font-weight: 300; line-height: 1.1; color: var(--accent); font-variant-numeric: tabular-nums; }
 .summary > .muted { margin: 1.5rem 0; }
-.summary dl { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 1.25rem; text-align: left; background: var(--glass); border: 1px solid var(--glass-line); box-shadow: var(--shadow); padding: 1.25rem; border-radius: var(--radius); }
+.summary dl { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0.5rem 1.25rem; text-align: left; background: var(--glass); border: 1px solid var(--glass-line); box-shadow: var(--shadow); padding: 1.25rem; border-radius: var(--radius); }
 .summary dt { color: var(--muted); }
-.summary dd { margin: 0; }
+.summary dd { margin: 0; min-width: 0; }
+.summary-note { width: 100%; background: rgb(27 26 46 / 0.45); border-color: var(--glass-line); }
+.session-note { margin-top: 0.75rem; width: min(320px, 85vw); text-align: center; background: rgb(38 37 64 / 0.65); border-color: var(--glass-line); backdrop-filter: blur(12px); }
 .summary-events { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.5rem; text-align: left; }
 .summary > .summary-undo { margin: 1.1rem 0 0; }
 .summary-undo .text { font-size: inherit; padding: 0.25rem 0.35rem; }
@@ -482,7 +484,9 @@ button.text.danger-text { color: #f3b5b5; margin-right: auto; }
 .atlas { list-style: none; padding: 0; margin: 1.25rem 0 2.5rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
 .atlas-region { display: flex; flex-direction: column; gap: 0.85rem; }
 .atlas-region.is-current { border-color: rgb(242 184 128 / 0.45); }
-.atlas-head { display: flex; flex-direction: column; gap: 0.15rem; }
+.atlas-top { display: flex; align-items: center; gap: 1rem; }
+.atlas-map { width: 88px; height: 88px; flex: none; border-radius: 12px; border: 1px solid var(--glass-line); background: #1a1930; image-rendering: pixelated; box-shadow: var(--shadow); }
+.atlas-head { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
 .atlas-head .eyebrow { margin: 0; font-size: 0.75rem; }
 .atlas-head h3 { margin: 0; font-size: 1.2rem; font-weight: 600; }
 .atlas-keepsakes { margin: 0; }

@@ -14,11 +14,13 @@ interface Props {
 const ANNOUNCE_MS = 5 * 60_000
 
 export function ActiveSessionView({ active, onFinished }: Props) {
-  const { pause, resume, touch, finish } = useStore.getState()
+  const { pause, resume, touch, finish, setActiveDescription } = useStore.getState()
   const categoryName = useCategoryName()
   const now = useNow()
   const [immersive, setImmersive] = useState(false)
   const [mapOpen, setMapOpen] = useState(false)
+  const [note, setNote] = useState(active.description ?? '')
+  useEffect(() => setNote(active.description ?? ''), [active.id])
   const idle = useIdle(3500)
   const master = useStore((s) => s.prefs.volume.master)
   const sound = master > 0
@@ -112,6 +114,20 @@ export function ActiveSessionView({ active, onFinished }: Props) {
         <p className="muted" aria-live="polite">
           {paused ? 'Resting. Take all the time you need.' : reached ? `Your planned ${duration(planned)} is complete. Keep going as long as you like.` : ''}
         </p>
+        {paused && !immersive && !stale && (
+          <input
+            className="session-note"
+            type="text"
+            aria-label="Session note"
+            placeholder="Jot down what you're working on…"
+            value={note}
+            onChange={(e) => {
+              setNote(e.target.value)
+              setActiveDescription(e.target.value.trim())
+            }}
+            onBlur={() => setNote((n) => n.trim())}
+          />
+        )}
       </div>
       <div className={`session-bar${idle && !paused ? ' is-idle' : ''}`}>
         {immersive ? (
