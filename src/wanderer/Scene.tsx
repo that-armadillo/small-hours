@@ -15,6 +15,17 @@ import { previewJourney, rumour } from './travel'
 
 const ARRIVAL_CARD_MS = 9000
 
+let pixi: Promise<typeof import('./pixiScene')> | undefined
+/** Starts fetching PixiJS ahead of a session (from the Start screen or Home), so the scene is ready when it opens. */
+export const preloadScene = () => {
+  pixi ??= import('./pixiScene').catch((e) => {
+    pixi = undefined // let a later attempt retry
+    throw e
+  })
+  return pixi
+}
+const BIOME_NAMES: Record<number, string> = { [Biome.Grass]: 'grass', [Biome.Forest]: 'forest', [Biome.Hills]: 'hills', [Biome.Water]: 'grass' }
+
 export function WandererScene({ session, elapsedMs, paused, immersive, hud }: SceneProps) {
   const raw = useStore((s) => s.worldSaves[session.worldId])
   const save = isSave(raw) ? raw : undefined
@@ -85,8 +96,9 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
 
   useEffect(() => {
     let dead = false
-    // PixiJS is loaded on demand so the rest of the app doesn't pay for it. If it fails the CSS backdrop stays.
-    import('./pixiScene')
+    // PixiJS is loaded on demand so the rest of the app doesn't pay for it. Until it is ready (or if it fails)
+    // the CSS backdrop, tinted for the biome underfoot, stands in for it.
+    preloadScene()
       .then((m) => m.createScene(host.current!))
       .then((s) => {
         if (dead) return s.destroy()
@@ -116,7 +128,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
   const place = journey?.destination
   return (
     <>
-      <div className="scene" aria-hidden="true" ref={host} />
+      <div className="scene" data-biome={BIOME_NAMES[state.biome]} aria-hidden="true" ref={host} />
       {arrivalCard && place && save && (
         <div className="arrival-card" role="status">
           <span className="eyebrow">You reached</span>

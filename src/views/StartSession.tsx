@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AddCategory } from '../components'
 import { PRESETS } from '../prefs'
 import { goalMinutes } from '../quickStart'
 import { useStore } from '../store'
-import { type WorldDefinition, startAllowed } from '../worlds'
+import { type WorldDefinition, startAllowed, warmScene } from '../worlds'
 
 export function StartSession({ world, onCancel }: { world: WorldDefinition; onCancel: () => void }) {
   const all = useStore((s) => s.categories)
@@ -21,6 +21,7 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
   )
   // Kept as typed, so the field can be cleared and retyped; the number used is read from it.
   const [customText, setCustomText] = useState('30')
+  useEffect(() => warmScene(world), [world])
   const customMin = Math.min(600, Math.max(1, Math.round(Number(customText)) || 1))
 
   const minutes =

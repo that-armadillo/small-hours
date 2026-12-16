@@ -4,7 +4,7 @@ import { useStore } from './store'
 import { WandererCustomize } from './wanderer/CustomizeView'
 import { WandererJournal } from './wanderer/JournalView'
 import { type PanelProps, WandererPanel } from './wanderer/Panel'
-import { WandererScene } from './wanderer/Scene'
+import { WandererScene, preloadScene } from './wanderer/Scene'
 import { canStart, creditSession, destinationName, suggestedMs } from './wanderer/travel'
 
 export interface SceneProps {
@@ -33,6 +33,8 @@ export interface WorldDefinition {
   Customize?: ComponentType
   /** What fills the screen during a session. Worlds without one get a plain backdrop. */
   Scene?: ComponentType<SceneProps>
+  /** Fetches the Scene's heavy parts ahead of time; called when a session is about to start. Best-effort. */
+  preloadScene?: () => Promise<unknown>
   /** Time needed to reach the world's current goal, offered as a session length. */
   suggestedMs?: (save: unknown) => number | undefined
   /** Whether a session may begin; worlds without it always allow one. */
@@ -44,6 +46,9 @@ export interface WorldDefinition {
   /** Called once per finished session; returns the new save and lines for the summary. */
   onCredit?: (save: unknown, session: CompletedSession) => { save: unknown; events: string[] }
 }
+
+/** Warms up a world's scene a moment before it is likely needed. Never throws; a failure just means loading later. */
+export const warmScene = (world: WorldDefinition) => void world.preloadScene?.().catch(() => {})
 
 /** The one gate every session start goes through. */
 export const startAllowed = (world: WorldDefinition, save: unknown) => world.canStart?.(save) ?? true
@@ -75,6 +80,7 @@ export const worlds: WorldDefinition[] = [
     Journal: WandererJournal,
     Customize: WandererCustomize,
     Scene: WandererScene,
+    preloadScene,
     onCredit: creditSession,
     suggestedMs,
     canStart,

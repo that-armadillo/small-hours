@@ -1,7 +1,8 @@
 import { duration, totalMs, useCategoryName } from '../components'
 import { describeStart, sameAsLast } from '../quickStart'
 import { useStore } from '../store'
-import { type WorldDefinition, startAllowed, worlds } from '../worlds'
+import { useEffect } from 'react'
+import { type WorldDefinition, startAllowed, warmScene, worlds } from '../worlds'
 
 function greeting(hour: number) {
   if (hour < 5) return 'Still awake? These are the small hours'
@@ -72,6 +73,10 @@ function Continue({ world, save, onOpen, onStart }: { world: WorldDefinition; sa
   const categoryName = useCategoryName()
   // Skips the Start screen: last time's activity and length, toward the destination that is set now.
   const quick = sameAsLast(world.id, { allowed: ready, goalMs: left }, sessions, categories)
+  // A start is one click away here, so fetch the scene now.
+  useEffect(() => {
+    if (ready) warmScene(world)
+  }, [ready, world])
   return (
     <section className="continue card" aria-labelledby="continue-title">
       <button className="continue-art" onClick={onOpen} aria-hidden="true" tabIndex={-1}>

@@ -218,6 +218,19 @@ ul.chips .chip { cursor: default; }
   transition: filter 2s ease;
 }
 .is-paused .scene { filter: brightness(0.7) saturate(0.8); }
+/* Stand-in while PixiJS loads: the same sky, with ground in the colours of the biome underfoot. */
+.scene[data-biome="forest"] {
+  background:
+    radial-gradient(ellipse 80% 40% at 30% 100%, #23382c 60%, transparent 61%),
+    radial-gradient(ellipse 70% 35% at 80% 100%, #1c2e25 60%, transparent 61%),
+    linear-gradient(#1b1a2e, #3a2f55 55%, #c98a6b);
+}
+.scene[data-biome="hills"] {
+  background:
+    radial-gradient(ellipse 60% 55% at 25% 100%, #4b3f66 60%, transparent 61%),
+    radial-gradient(ellipse 70% 40% at 80% 100%, #3a3550 60%, transparent 61%),
+    linear-gradient(#1b1a2e, #3a2f55 55%, #c98a6b);
+}
 .hud {
   position: absolute; top: 1rem; left: 1rem; width: min(260px, calc(100vw - 2rem)); display: flex; flex-direction: column; gap: 0.45rem;
   padding: 0.7rem 0.85rem; border-radius: var(--radius); background: rgb(38 37 64 / 0.45); border: 1px solid var(--glass-line); backdrop-filter: blur(12px);
