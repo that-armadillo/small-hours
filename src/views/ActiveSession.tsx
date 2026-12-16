@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { clock, duration, useCategoryName, useNow } from '../components'
 import { type ActiveSession, type CompletedSession, creditedMs, isPaused, isStale } from '../session/engine'
 import { type FinishUndo, useStore } from '../store'
+import { useWakeLock } from '../wakeLock'
 import { type WorldDefinition, creditWorld, worlds } from '../worlds'
 
 interface Props {
@@ -28,6 +29,8 @@ export function ActiveSessionView({ active, onFinished }: Props) {
   const planned = active.plannedMs
   const milestone = Math.floor(elapsed / ANNOUNCE_MS)
   const reached = planned !== undefined && elapsed >= planned
+  // Keep the screen on while the timer runs; let it sleep on pause.
+  useWakeLock(!paused)
   const end = () => {
     // Read at call time: the recovery dialog may have just capped the session.
     const { active: before, worldSaves } = useStore.getState()
