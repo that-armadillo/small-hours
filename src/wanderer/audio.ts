@@ -1,5 +1,6 @@
 import { type Weather, STRIKE_MS, daylight, strikeAt, weatherAt } from './atmosphere'
 import { Biome } from './generate'
+import type { Volume } from '../prefs'
 import type { Mode } from './pixiScene'
 
 // Synthesized sound for the journey scene: no asset files. Pure presentation: it only reads what the
@@ -7,7 +8,8 @@ import type { Mode } from './pixiScene'
 // so a missing or blocked WebAudio just means silence.
 
 export interface SoundState {
-  on: boolean
+  /** Levels from prefs; a master of 0 is silence. */
+  volume: Volume
   biome: Biome
   mode: Mode
   /** Open water close by: adds a creek. */
@@ -61,6 +63,8 @@ export function mixFor(biome: Biome, nearWater: boolean, weather: Weather, light
   }
 }
 
+const audible = (s: SoundState) => s.volume.master > 0
+
 /** Seconds between footfalls. */
 export const STEP_EVERY = { walk: 0.42, stroll: 0.8 } as const
 
@@ -108,6 +112,11 @@ export function createSoundscape(): Soundscape {
     const master = c.createGain()
     master.gain.value = 0
     master.connect(c.destination)
+    // Ambience (wind, rain, creek, wildlife, thunder) and footsteps each have their own level under the master.
+    const amb = c.createGain()
+    amb.connect(master)
+    const stepBus = c.createGain()
+    stepBus.connect(master)
     const wind = c.createBufferSource()
     wind.buffer = noise
     wind.loop = true
@@ -120,7 +129,7 @@ export function createSoundscape(): Soundscape {
     lfo.frequency.value = 0.12
     const depth = c.createGain()
     lfo.connect(depth).connect(swell.gain)
-    wind.connect(lowpass).connect(swell).connect(master)
+    wind.connect(lowpass).connect(swell).connect(amb)
     wind.start()
     lfo.start()
 
@@ -134,7 +143,7 @@ export function createSoundscape(): Soundscape {
     rainBand.Q.value = 0.4
     const rainGain = c.createGain()
     rainGain.gain.value = 0
-    rainSrc.connect(rainBand).connect(rainGain).connect(master)
+    rainSrc.connect(rainBand).connect(rainGain).connect(amb)
     rainSrc.start(0, 0.5)
 
     // Creek: mid-band noise whose level burbles at two unrelated rates.
@@ -157,7 +166,7 @@ export function createSoundscape(): Soundscape {
       o.connect(g).connect(creekBurble.gain)
       o.start()
     }
-    creekSrc.connect(creekBand).connect(creekBurble).connect(creekGain).connect(master)
+    creekSrc.connect(creekBand).connect(creekBurble).connect(creekGain).connect(amb)
     creekSrc.start(0, 1)
 
     // Crickets: a high tone chopped fast.
@@ -172,15 +181,15 @@ export function createSoundscape(): Soundscape {
     chopLfo.connect(chopDepth).connect(chop.gain)
     const cricketGain = c.createGain()
     cricketGain.gain.value = 0
-    cricket.connect(chop).connect(cricketGain).connect(master)
+    cricket.connect(chop).connect(cricketGain).connect(amb)
     cricket.start()
     chopLfo.start()
-    return { c, noise, master, lowpass, swell, depth, wind, lfo, rainSrc, rainGain, creekSrc, creekGain, cricket, chopLfo, cricketGain }
+    return { c, noise, master, amb, stepBus, lowpass, swell, depth, wind, lfo, rainSrc, rainGain, creekSrc, creekGain, cricket, chopLfo, cricketGain }
   }
 
   const footstep = () => {
     if (!rig) return
-    const { c, noise, master } = rig
+    const { c, noise, stepBus } = rig
     const src = c.createBufferSource()
     src.buffer = noise
     const band = c.createBiquadFilter()
@@ -191,14 +200,14 @@ export function createSoundscape(): Soundscape {
     env.gain.setValueAtTime(0.0001, t)
     env.gain.exponentialRampToValueAtTime(0.18, t + 0.01)
     env.gain.exponentialRampToValueAtTime(0.0001, t + 0.09)
-    src.connect(band).connect(env).connect(master)
+    src.connect(band).connect(env).connect(stepBus)
     src.start(t, Math.random(), 0.12)
   }
 
   /** A short phrase of two to four rising or falling notes. Hills birds are lower and slower. */
   const chirp = (low: boolean) => {
     if (!rig) return
-    const { c, master } = rig
+    const { c, amb } = rig
     const t0 = c.currentTime
     const base = (low ? 1400 : 2400) + Math.random() * (low ? 400 : 1600)
     const dir = Math.random() < 0.5 ? 1 : -1
@@ -212,7 +221,7 @@ export function createSoundscape(): Soundscape {
       env.gain.setValueAtTime(0.0001, t)
       env.gain.exponentialRampToValueAtTime(0.03, t + 0.012)
       env.gain.exponentialRampToValueAtTime(0.0001, t + 0.09)
-      osc.connect(env).connect(master)
+      osc.connect(env).connect(amb)
       osc.start(t)
       osc.stop(t + 0.1)
     }
@@ -221,7 +230,7 @@ export function createSoundscape(): Soundscape {
   /** Low rolling rumble, arriving after the flash like real thunder. */
   const thunder = (delay: number) => {
     if (!rig) return
-    const { c, noise, master } = rig
+    const { c, noise, amb } = rig
     const src = c.createBufferSource()
     src.buffer = noise
     const low = c.createBiquadFilter()
@@ -233,14 +242,14 @@ export function createSoundscape(): Soundscape {
     env.gain.exponentialRampToValueAtTime(0.55, t + 0.25)
     env.gain.exponentialRampToValueAtTime(0.18, t + 1.2)
     env.gain.exponentialRampToValueAtTime(0.0001, t + 4.5)
-    src.connect(low).connect(env).connect(master)
+    src.connect(low).connect(env).connect(amb)
     src.start(t, Math.random(), 4.6)
   }
 
   let lastStrike = Date.now()
   /** Once a second: birds by chance, and thunder for any strike that has just happened. */
   const nature = () => {
-    if (!rig || !state?.on) return
+    if (!rig || !state || !audible(state)) return
     const now = Date.now()
     const weather = weatherAt(now, state.biome)
     const mix = mixFor(state.biome, !!state.nearWater, weather, daylight(now))
@@ -255,11 +264,13 @@ export function createSoundscape(): Soundscape {
   }
   const apply = () => {
     if (!rig || !state) return
-    const { c, master, lowpass, swell, depth, rainGain, creekGain, cricketGain } = rig
+    const { c, master, amb, stepBus, lowpass, swell, depth, rainGain, creekGain, cricketGain } = rig
     const t = c.currentTime
     const now = Date.now()
     const mix = mixFor(state.biome, !!state.nearWater, weatherAt(now, state.biome), daylight(now))
-    master.gain.setTargetAtTime(state.on ? 1 : 0, t, 0.6)
+    master.gain.setTargetAtTime(state.volume.master, t, 0.6)
+    amb.gain.setTargetAtTime(state.volume.ambience, t, 0.3)
+    stepBus.gain.setTargetAtTime(state.volume.footsteps, t, 0.3)
     lowpass.frequency.setTargetAtTime(mix.windFreq, t, 1.5)
     swell.gain.setTargetAtTime(mix.wind, t, 1.5)
     depth.gain.setTargetAtTime(mix.wind * 0.5, t, 1.5)
@@ -270,8 +281,8 @@ export function createSoundscape(): Soundscape {
 
   const syncSteps = () => {
     clearInterval(steps)
-    const every = !state || state.mode === 'rest' ? 0 : STEP_EVERY[state.mode]
-    steps = state?.on && every ? setInterval(footstep, every * 1000) : undefined
+    const every = !state || state.mode === 'rest' || !state.volume.footsteps ? 0 : STEP_EVERY[state.mode]
+    steps = state && audible(state) && every ? setInterval(footstep, every * 1000) : undefined
   }
 
   return {
@@ -280,10 +291,10 @@ export function createSoundscape(): Soundscape {
       try {
         state = s
         if (!rig) {
-          const c = s.on ? context() : undefined
+          const c = audible(s) ? context() : undefined
           if (!c) {
             // No gesture yet (e.g. after a reload): try again on the next one.
-            if (s.on && !retry && typeof window !== 'undefined') {
+            if (audible(s) && !retry && typeof window !== 'undefined') {
               retry = () => {
                 retry = undefined
                 if (state) this.update(state)
@@ -294,7 +305,7 @@ export function createSoundscape(): Soundscape {
           }
           rig = build(c)
         }
-        if (s.on) context() // resumes a suspended context
+        if (audible(s)) context() // resumes a suspended context
         apply()
         syncSteps()
         // The sky moves with the wall clock, so re-mix now and then even when nothing else changed.
@@ -305,7 +316,7 @@ export function createSoundscape(): Soundscape {
     },
     arrive() {
       try {
-        if (!rig || !state?.on) return
+        if (!rig || !state || !audible(state)) return
         const { c, master } = rig
         const t = c.currentTime
         for (const [i, hz] of [523.25, 783.99].entries()) {
@@ -325,7 +336,7 @@ export function createSoundscape(): Soundscape {
     },
     bell() {
       try {
-        if (!rig || !state?.on) return
+        if (!rig || !state || !audible(state)) return
         const { c, master } = rig
         const t = c.currentTime
         // A bell is a fundamental plus a few inharmonic partials that fade faster than it does.

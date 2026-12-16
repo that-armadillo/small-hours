@@ -33,7 +33,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
     reduced,
   }
 
-  const sound = useStore((s) => s.sound)
+  const volume = useStore((s) => s.prefs.volume)
   const soundscape = useRef<Soundscape>(undefined)
   useEffect(() => {
     const s = (soundscape.current = createSoundscape())
@@ -43,8 +43,8 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
     }
   }, [])
   useEffect(() => {
-    soundscape.current?.update({ on: sound, biome: state.biome, mode: state.mode, nearWater: !!journey?.nearWater })
-  }, [sound, state.biome, state.mode, journey?.nearWater]) // eslint-disable-line react-hooks/exhaustive-deps
+    soundscape.current?.update({ volume, biome: state.biome, mode: state.mode, nearWater: !!journey?.nearWater })
+  }, [volume, state.biome, state.mode, journey?.nearWater]) // eslint-disable-line react-hooks/exhaustive-deps
   const wasArrived = useRef(state.arrived)
   // The arrival card shows when the traveler gets there during this session, then gives the scene back.
   const [arrivalCard, setArrivalCard] = useState(false)

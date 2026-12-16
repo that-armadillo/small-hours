@@ -13,8 +13,8 @@ export function Settings() {
   const setArchived = useStore((s) => s.setArchived)
   const renameCategory = useStore((s) => s.renameCategory)
   const moveCategory = useStore((s) => s.moveCategory)
-  const sound = useStore((s) => s.sound)
-  const setSound = useStore((s) => s.setSound)
+  const volume = useStore((s) => s.prefs.volume)
+  const setVolume = useStore((s) => s.setVolume)
   const prefs = useStore((s) => s.prefs)
   const setPrefs = useStore((s) => s.setPrefs)
   const [confirming, setConfirming] = useState(false)
@@ -156,10 +156,10 @@ export function Settings() {
 
       <section className="card">
         <h2 className="eyebrow">Sound</h2>
-        <label>
-          <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} /> Quiet sounds in the journey scene
-        </label>
-        <p className="muted small">Soft wind, footsteps and a chime on arrival. Off by default; it never changes your progress.</p>
+        <Level label="Volume" value={volume.master} onChange={(master) => setVolume({ master })} offText="Off" />
+        <Level label="Ambience" value={volume.ambience} onChange={(ambience) => setVolume({ ambience })} disabled={!volume.master} />
+        <Level label="Footsteps" value={volume.footsteps} onChange={(footsteps) => setVolume({ footsteps })} disabled={!volume.master} />
+        <p className="muted small">Soft wind, weather, footsteps and a chime on arrival in the journey scene. Off by default; it never changes your progress.</p>
       </section>
 
       <section className="card">
@@ -185,6 +185,19 @@ export function Settings() {
         {confirming && <ResetDialog onClose={() => setConfirming(false)} />}
       </section>
     </div>
+  )
+}
+
+/** A 0–100% slider for one sound level. */
+function Level({ label, value, onChange, disabled, offText }: { label: string; value: number; onChange: (v: number) => void; disabled?: boolean; offText?: string }) {
+  const pct = Math.round(value * 100)
+  const text = pct === 0 && offText ? offText : `${pct}%`
+  return (
+    <label className="level">
+      <span>{label}</span>
+      <input type="range" min={0} max={100} step={5} value={pct} disabled={disabled} aria-valuetext={text} onChange={(e) => onChange(Number(e.target.value) / 100)} />
+      <output className="muted small">{text}</output>
+    </label>
   )
 }
 
@@ -260,8 +273,8 @@ function SaveFile() {
 
   const download = () => {
     const now = Date.now()
-    const { categories, sessions, worldSaves, sound, prefs } = useStore.getState()
-    const url = URL.createObjectURL(new Blob([exportSave({ categories, sessions, worldSaves, sound, prefs }, now)], { type: 'application/json' }))
+    const { categories, sessions, worldSaves, prefs } = useStore.getState()
+    const url = URL.createObjectURL(new Blob([exportSave({ categories, sessions, worldSaves, prefs }, now)], { type: 'application/json' }))
     const a = Object.assign(document.createElement('a'), { href: url, download: exportFilename(now) })
     a.click()
     URL.revokeObjectURL(url)

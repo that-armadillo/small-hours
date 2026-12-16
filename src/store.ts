@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { STORE_VERSION, migrate } from './migrate'
-import { DEFAULT_PREFS, type Prefs } from './prefs'
+import { DEFAULT_PREFS, type Prefs, type Volume, normalizePrefs } from './prefs'
 import * as engine from './session/engine'
 import type { ActiveSession, CompletedSession, StartOptions } from './session/engine'
 import type { SaveData } from './saveFile'
@@ -35,8 +35,6 @@ interface Data {
   active?: ActiveSession
   /** Each world owns and validates its own save shape. */
   worldSaves: Record<string, unknown>
-  /** Synthesized scene sound. Off until the user turns it on. */
-  sound: boolean
   prefs: Prefs
 }
 
@@ -55,7 +53,7 @@ interface Actions {
   resetAll(): void
   importSave(data: SaveData): void
   saveWorld(id: string, save: unknown): void
-  setSound(on: boolean): void
+  setVolume(patch: Partial<Volume>): void
   setPrefs(patch: Partial<Prefs>): void
   addCategory(name: string): string
   renameCategory(id: string, name: string): void
@@ -76,7 +74,6 @@ export const useStore = create<Data & Actions>()(
         categories: defaultCategories,
         sessions: [],
         worldSaves: {},
-        sound: false,
         prefs: DEFAULT_PREFS,
         startSession: (opts) => {
           // worlds.tsx imports this store; the cycle is safe because both only use each other at call time.
@@ -131,7 +128,7 @@ export const useStore = create<Data & Actions>()(
         resetAll: () => set({ categories: defaultCategories, sessions: [], active: undefined, worldSaves: {} }),
         importSave: (data) => set({ ...data, active: undefined }),
         saveWorld: (id, save) => set((s) => ({ worldSaves: { ...s.worldSaves, [id]: save } })),
-        setSound: (sound) => set({ sound }),
+        setVolume: (patch) => set((s) => ({ prefs: { ...s.prefs, volume: { ...s.prefs.volume, ...patch } } })),
         setPrefs: (patch) => set((s) => ({ prefs: { ...s.prefs, ...patch } })),
         addCategory: (name) => {
           const id = crypto.randomUUID()
@@ -162,7 +159,12 @@ export const useStore = create<Data & Actions>()(
       name: STORAGE_KEY,
       version: STORE_VERSION,
       migrate: (persisted, version) => migrate(persisted, version) as Required<Data>,
-      partialize: ({ categories, sessions, active, worldSaves, sound, prefs }) => ({ categories, sessions, active, worldSaves, sound, prefs }),
+      partialize: ({ categories, sessions, active, worldSaves, prefs }) => ({ categories, sessions, active, worldSaves, prefs }),
+      // persist merges shallowly, so a saved `prefs` from before a new field would replace the defaults wholesale.
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<Data>
+        return { ...current, ...p, prefs: normalizePrefs(p.prefs) }
+      },
     },
   ),
 )

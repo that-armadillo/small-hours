@@ -6,6 +6,7 @@ vi.stubGlobal('window', {
   localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
 })
 const { useStore } = await import('./store')
+const { DEFAULT_PREFS } = await import('./prefs')
 
 describe('startSession destination gate', () => {
   beforeEach(() => useStore.getState().resetAll())
@@ -88,5 +89,17 @@ describe('session edits', () => {
     expect(s).toEqual({ id: 'a', worldId: 'w', startedAt: 0, endedAt: 600_000, creditedMs: 600_000, categoryId: 'reading' })
     useStore.getState().removeSession('a')
     expect(useStore.getState().sessions).toHaveLength(0)
+  })
+})
+
+describe('rehydrating saved prefs', () => {
+  it('fills in fields a saved prefs object predates', async () => {
+    const blob = { state: { categories: [], sessions: [], worldSaves: {}, prefs: { motion: 'reduce', duration: 25 } }, version: 5 }
+    useStore.persist.setOptions({ storage: { getItem: () => blob as never, setItem: () => {}, removeItem: () => {} } })
+    await useStore.persist.rehydrate()
+    const { prefs } = useStore.getState()
+    expect(prefs.motion).toBe('reduce')
+    expect(prefs.duration).toBe(25)
+    expect(prefs.volume).toEqual(DEFAULT_PREFS.volume)
   })
 })

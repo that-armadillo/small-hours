@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { clock, duration, useCategoryName, useNow } from '../components'
 import { type ActiveSession, type CompletedSession, creditedMs, isPaused, isStale } from '../session/engine'
+import { SOUND_ON } from '../prefs'
 import { type FinishUndo, useStore } from '../store'
 import { useWakeLock } from '../wakeLock'
 import { type WorldDefinition, creditWorld, worlds } from '../worlds'
@@ -19,8 +20,8 @@ export function ActiveSessionView({ active, onFinished }: Props) {
   const [immersive, setImmersive] = useState(false)
   const [mapOpen, setMapOpen] = useState(false)
   const idle = useIdle(3500)
-  const sound = useStore((s) => s.sound)
-  const setSound = useStore((s) => s.setSound)
+  const sound = useStore((s) => s.prefs.volume.master > 0)
+  const setVolume = useStore((s) => s.setVolume)
 
   const World = worlds.find((w) => w.id === active.worldId)
   const Scene = World?.Scene
@@ -119,7 +120,7 @@ export function ActiveSessionView({ active, onFinished }: Props) {
             )}
             <button onClick={end}>End session</button>
             {Scene && (
-              <button className="sound-toggle" aria-label="Sound" aria-pressed={sound} onClick={() => setSound(!sound)}>
+              <button className="sound-toggle" aria-label="Sound" aria-pressed={sound} onClick={() => setVolume({ master: sound ? 0 : SOUND_ON })}>
                 <span aria-hidden="true">{sound ? '♪ On' : '♪ Off'}</span>
               </button>
             )}
