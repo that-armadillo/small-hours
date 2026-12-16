@@ -74,7 +74,7 @@ export const ACHIEVEMENTS: Achievement[] = [
 const poiExplored = (explored: string, p: PointOfInterest) => explored[tileIndex(p.x, p.y)] === '1'
 
 /** Places seen on the map, whether or not the traveler has reached them yet. */
-export function foundPois(save: Pick<WandererSave, 'seed' | 'explored'>, pois = regionFor(save as WandererSave).pois) {
+export function foundPois(save: Pick<WandererSave, 'seed' | 'version' | 'region' | 'explored'>, pois = regionFor(save).pois) {
   return pois.filter((p) => poiExplored(save.explored, p))
 }
 

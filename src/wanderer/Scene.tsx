@@ -16,8 +16,11 @@ import { previewJourney, rumour } from './travel'
 const ARRIVAL_CARD_MS = 9000
 
 let pixi: Promise<typeof import('./pixiScene')> | undefined
-/** Starts fetching PixiJS ahead of a session (from the Start screen or Home), so the scene is ready when it opens. */
-export const preloadScene = () => {
+/**
+ * Starts fetching PixiJS ahead of a session (from the Start screen or Home), so the scene is ready when it opens.
+ * A function declaration, not a const: worlds.tsx reads it while this module may still be loading (import cycle).
+ */
+export function preloadScene() {
   pixi ??= import('./pixiScene').catch((e) => {
     pixi = undefined // let a later attempt retry
     throw e
