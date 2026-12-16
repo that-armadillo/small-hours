@@ -410,9 +410,11 @@ button.text.quiet:hover:not(:disabled) { color: var(--accent); }
 .continue-text .eyebrow { margin: 0 0 0.2rem; font-size: 0.75rem; }
 .continue-text strong { font-size: 1.15rem; font-weight: 600; }
 .continue-actions { display: flex; align-items: center; gap: 0.5rem; }
+.continue-actions button { white-space: nowrap; }
 @media (max-width: 640px) {
   .continue { grid-template-columns: 5.5rem 1fr; gap: 0.9rem; padding: 0.75rem; }
   .continue-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  .continue-actions { flex-wrap: wrap; }
   .continue-actions .primary { flex: 1; }
 }
 

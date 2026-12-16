@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AddCategory } from '../components'
 import { PRESETS } from '../prefs'
+import { goalMinutes } from '../quickStart'
 import { useStore } from '../store'
 import { type WorldDefinition, startAllowed } from '../worlds'
 
@@ -23,7 +24,7 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
   const customMin = Math.min(600, Math.max(1, Math.round(Number(customText)) || 1))
 
   const minutes =
-    duration === 'open' ? undefined : duration === 'custom' ? customMin : duration === 'goal' ? Math.max(1, Math.ceil((goalMs ?? 0) / 60_000)) : duration
+    duration === 'open' ? undefined : duration === 'custom' ? customMin : duration === 'goal' ? goalMinutes(goalMs ?? 0) : duration
 
   const begin = () =>
     allowed && startSession({
@@ -76,7 +77,7 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
           {([...(goalMs !== undefined ? ['goal' as const] : []), 'open', ...PRESETS, 'custom'] as const).map((d) => (
             <label key={d} className="chip">
               <input type="radio" name="duration" checked={duration === d} onChange={() => setDuration(d)} />
-              {d === 'open' ? 'Open-ended' : d === 'custom' ? 'Custom' : d === 'goal' ? `Until I arrive (~${Math.max(1, Math.ceil((goalMs ?? 0) / 60_000))} min)` : `${d} min`}
+              {d === 'open' ? 'Open-ended' : d === 'custom' ? 'Custom' : d === 'goal' ? `Until I arrive (~${goalMinutes(goalMs ?? 0)} min)` : `${d} min`}
             </label>
           ))}
         </div>

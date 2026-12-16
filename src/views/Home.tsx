@@ -1,4 +1,5 @@
-import { duration, totalMs } from '../components'
+import { duration, totalMs, useCategoryName } from '../components'
+import { describeStart, sameAsLast } from '../quickStart'
 import { useStore } from '../store'
 import { type WorldDefinition, startAllowed, worlds } from '../worlds'
 
@@ -65,6 +66,12 @@ function Continue({ world, save, onOpen, onStart }: { world: WorldDefinition; sa
   const ready = startAllowed(world, save)
   const destination = world.destinationName?.(save)
   const left = world.suggestedMs?.(save)
+  const sessions = useStore((s) => s.sessions)
+  const categories = useStore((s) => s.categories)
+  const startSession = useStore((s) => s.startSession)
+  const categoryName = useCategoryName()
+  // Skips the Start screen: last time's activity and length, toward the destination that is set now.
+  const quick = sameAsLast(world.id, { allowed: ready, goalMs: left }, sessions, categories)
   return (
     <section className="continue card" aria-labelledby="continue-title">
       <button className="continue-art" onClick={onOpen} aria-hidden="true" tabIndex={-1}>
@@ -76,6 +83,7 @@ function Continue({ world, save, onOpen, onStart }: { world: WorldDefinition; sa
           <>
             <strong>Heading to {destination}</strong>
             {left !== undefined && <span className="muted">About {duration(left)} to go</span>}
+            {quick && <span className="muted small" id="quick-start-desc">Last time: {describeStart(quick, categoryName)}</span>}
           </>
         ) : (
           <>
@@ -88,7 +96,14 @@ function Continue({ world, save, onOpen, onStart }: { world: WorldDefinition; sa
         {ready ? (
           <>
             <button className="text" onClick={onOpen}>Map</button>
-            <button className="primary" onClick={onStart}>Start session</button>
+            {quick ? (
+              <>
+                <button onClick={onStart}>Start session</button>
+                <button className="primary" aria-describedby="quick-start-desc" onClick={() => startSession(quick)}>Same as last time</button>
+              </>
+            ) : (
+              <button className="primary" onClick={onStart}>Start session</button>
+            )}
           </>
         ) : (
           <button className="primary" onClick={onOpen}>Open map</button>
