@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { generateRegion } from './generate'
+import { GEN_VERSION, generateRegion } from './generate'
 import { earnedAchievements, statsFor } from './rewards'
 import { isSave, newSave, regionFor, regionSeed, reveal } from './save'
 import { MOVE_ON_PCT, canMoveOn, moveOn, travel } from './travel'
@@ -24,6 +24,15 @@ describe('regions', () => {
     expect(second.pois.length).toBeGreaterThan(0)
     expect(second.pois.every((p) => !ids.has(p.id))).toBe(true)
     expect(regionFor({ ...save, region: 1 })).toBe(second)
+  })
+
+  it('rebuilds an old save by its own generator version, and moves it to the current one for its next region', () => {
+    const old = { ...explore(newSave(1234)), version: 1 }
+    expect(regionFor(old).pois).toEqual(generateRegion(1234, '', 1).pois)
+    expect(regionFor(old)).not.toBe(regionFor({ ...old, version: 2 }))
+    const next = moveOn(old)
+    expect(next.version).toBe(GEN_VERSION)
+    expect(regionFor(next).pois).toEqual(generateRegion(regionSeed(1234, 1), 'r1-', GEN_VERSION).pois)
   })
 
   it('stays closed until enough of the region is explored', () => {

@@ -24,6 +24,12 @@ export const KEEPSAKES: Record<PoiType, string> = {
   overlook: 'Folded map',
   'standing-stones': 'Rune chip',
   'hot-spring': 'Warm towel',
+  inn: 'Brass room key',
+  well: 'Wishing coin',
+  'mushroom-ring': 'Tiny silver bell',
+  lodge: 'Curl of wood shaving',
+  waterfall: 'Wet heron feather',
+  'shepherd-hut': 'Tuft of wool',
 }
 
 export interface Stats {

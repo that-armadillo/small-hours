@@ -1,7 +1,7 @@
 import { dateText, duration } from '../components'
 import { useStore } from '../store'
 import { newestFirst } from './journal'
-import { tale } from './lore'
+import { tale, wayside } from './lore'
 import { ACHIEVEMENTS, KEEPSAKES, collected, statsFor } from './rewards'
 import { type WandererSave, isSave, regionFor } from './save'
 
@@ -30,17 +30,21 @@ export function WandererJournal() {
           <summary>Places <span className="muted">{s.reached}</span></summary>
           {!entries.length && <p className="muted">Nothing written yet. Each place you reach will be noted here.</p>}
           <ul className="sessions">
-            {entries.map((e) => (
+            {entries.map((e) => {
+              const happening = wayside(e.sessionId, e.poiId)
+              return (
               <li key={e.poiId}>
                 <span>
                   <strong>{e.name}</strong>
                   <span className="muted small tale">{tale(e.type, e.poiId, regionOf(raw, e.poiId).character)}</span>
+                  {happening && <span className="small wayside">On the way: {happening}</span>}
                 </span>
                 <span className="muted">
                   {dateText(e.at, { month: 'short', day: 'numeric' })} · {duration(e.creditedMs)}
                 </span>
               </li>
-            ))}
+              )
+            })}
           </ul>
         </details>
         <details name="journal">

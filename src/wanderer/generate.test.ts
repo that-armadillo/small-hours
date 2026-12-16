@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Biome, SIZE, distances, generateRegion, tileIndex, walkable } from './generate'
+import { Biome, GEN_VERSION, SIZE, distances, generateRegion, tileIndex, walkable } from './generate'
+import { regionSeed } from './save'
 import { KEEPSAKES } from './rewards'
 
 describe('region generation', () => {
@@ -37,6 +38,35 @@ describe('region generation', () => {
     const kinds = new Set<string>()
     for (let s = 1; s <= 200; s++) for (const p of generateRegion(s * 7919).pois) kinds.add(p.type)
     expect(kinds.size).toBe(Object.keys(KEEPSAKES).length)
+  })
+
+  // Saved worlds rebuild their regions from these exact values: a version's output must never change.
+  it('keeps version 1 exactly as it was', () => {
+    const pick = (seed: number, i: number) => {
+      const r = generateRegion(regionSeed(seed, i), i ? `r${i}-` : '', 1)
+      return [r.name, r.pois.slice(0, 4).map((p) => [p.id, p.type, p.name])]
+    }
+    expect(pick(12345, 0)).toEqual(['The Pale Heights', [
+      ['poi-24-30', 'pond', 'The Quiet Pond'], ['poi-10-37', 'hermitage', 'Hermitage of the Long Grass'],
+      ['poi-45-36', 'village', 'The Old Village'], ['poi-27-14', 'ruins', 'The Silver Ruins'],
+    ]])
+    expect(pick(12345, 1)).toEqual(['The Quiet Hollows', [
+      ['r1-poi-22-34', 'cave', 'Cave of the Lark'], ['r1-poi-59-34', 'pond', 'The Hushed Pond'],
+      ['r1-poi-9-49', 'watchtower', 'The Forgotten Watchtower'], ['r1-poi-8-20', 'village', 'The Cinder Village'],
+    ]])
+    const kinds = new Set<string>()
+    for (let s = 1; s <= 200; s++) for (const p of generateRegion(s * 7919, '', 1).pois) kinds.add(p.type)
+    expect(kinds.size).toBe(15)
+  })
+
+  it('puts places on the same tiles in every version, with the same region name and start', () => {
+    expect(GEN_VERSION).toBe(2)
+    for (const seed of [1, 42, 12345]) {
+      const a = generateRegion(seed, '', 1)
+      const b = generateRegion(seed, '', 2)
+      expect(b.pois.map((p) => p.id)).toEqual(a.pois.map((p) => p.id))
+      expect([b.name, b.start]).toEqual([a.name, a.start])
+    }
   })
 
   it('gives each region a name and a lean toward its own kinds of place', () => {

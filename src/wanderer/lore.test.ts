@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { generateRegion } from './generate'
-import { tale } from './lore'
+import { type PoiType, generateRegion } from './generate'
+import { tale, wayside } from './lore'
 import { KEEPSAKES } from './rewards'
 
 describe('place lore', () => {
@@ -40,5 +40,22 @@ describe('place lore', () => {
     const names = Array.from({ length: 30 }, (_, i) => generateRegion((i + 1) * 7919).pois.map((p) => p.name)).flat()
     expect(names.some((n) => n.startsWith('The '))).toBe(true)
     expect(names.some((n) => n.includes(' of the '))).toBe(true)
+  })
+})
+
+describe('wayside happenings', () => {
+  it('are the same every time for the same arrival, and only for some arrivals', () => {
+    let some = 0
+    for (let i = 0; i < 200; i++) {
+      const line = wayside(`session-${i}`, `poi-${i % 7}-3`)
+      expect(wayside(`session-${i}`, `poi-${i % 7}-3`)).toBe(line)
+      if (line) some++
+    }
+    expect(some).toBeGreaterThan(40)
+    expect(some).toBeLessThan(120)
+  })
+
+  it('have lore for every kind of place, old and new', () => {
+    for (const type of Object.keys(KEEPSAKES) as PoiType[]) expect(tale(type, 'poi-1-2')).toBeTruthy()
   })
 })

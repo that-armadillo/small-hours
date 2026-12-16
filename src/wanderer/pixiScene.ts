@@ -281,6 +281,36 @@ function buildLandmark(type: PoiType) {
       r(-30, -4, 60, 4, 0x6a6258); r(-24, -7, 48, 4, 0x7ac0c8)
       for (const [x, h] of [[-12, 8], [-4, 12], [6, 9]]) r(x, -7 - h - 6, 3, h, 0xe8e4f0)
       break
+    case 'inn':
+      r(-22, -30, 44, 30, 0x8a6a4c); g.poly([-26, -30, 0, -46, 26, -30]).fill(0x6a3a2e); r(10, -54, 6, 14, STONE)
+      r(-4, -14, 8, 14, DARK); r(-16, -24, 6, 6, LIT); r(10, -24, 6, 6, LIT)
+      r(24, -26, 2, 14, 0x5a3e2b); r(26, -24, 10, 7, 0xc9a070) // hanging sign
+      break
+    case 'well':
+      r(-14, -14, 28, 14, STONE); r(-16, -16, 32, 3, 0x7a7266); r(-12, -38, 3, 22, 0x5a3e2b); r(9, -38, 3, 22, 0x5a3e2b)
+      g.poly([-18, -36, 0, -48, 18, -36]).fill(0xb0413e); r(-1, -34, 2, 12, 0xc9a070); r(-3, -22, 6, 5, 0x6a4e38)
+      break
+    case 'mushroom-ring':
+      for (const [x, s] of [[-26, 1], [-14, 0.8], [0, 1.2], [14, 0.8], [26, 1]]) {
+        r(x - 1, -6 * s, 3, 6 * s, 0xe8dcc0); r(x - 4 * s, -10 * s, 9 * s, 4 * s, 0xd0453e); r(x - 1, -9 * s, 2, 1, 0xf3ece0)
+      }
+      break
+    case 'lodge':
+      r(-26, -22, 52, 22, 0x6a4e38)
+      for (const y of [-18, -12, -6]) r(-26, y, 52, 1, 0x4a3426) // log lines
+      g.poly([-30, -22, 0, -40, 30, -22]).fill(0x3f5a3a); r(-4, -14, 8, 14, DARK); r(12, -16, 6, 5, LIT)
+      for (const x of [30, 36]) r(x, -8, 5, 8, 0x8a5a3c)
+      break
+    case 'waterfall':
+      r(-30, -60, 20, 60, 0x6a6258); r(10, -60, 20, 60, 0x6a6258); r(-10, -60, 20, 4, 0x7a7266)
+      r(-8, -56, 16, 52, 0x8ac4e0); r(-4, -56, 3, 52, 0xd8eef6); r(-24, -4, 48, 4, 0x4a78a6)
+      for (const x of [-12, 8]) r(x, -9, 4, 3, 0xe8e4f0)
+      break
+    case 'shepherd-hut':
+      r(-14, -20, 28, 16, 0xe8dcc0); g.poly([-17, -20, 0, -30, 17, -20]).fill(0x5a5a6a); r(-3, -14, 6, 10, DARK)
+      for (const x of [-12, 10]) r(x, -4, 3, 4, 0x3a2418) // wheels
+      for (const x of [22, 32]) { r(x, -8, 8, 5, 0xf3ece0); r(x + 6, -9, 3, 3, 0x2a2438) }
+      break
   }
   return g
 }
@@ -337,7 +367,8 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   const landmarks = ([
     'watchtower', 'ruins', 'village', 'campsite', 'windmill', 'orchard', 'clearing', 'shrine', 'ancient-tree',
     'hermitage', 'pond', 'cave', 'overlook', 'standing-stones', 'hot-spring',
-  ] as PoiType[]).map((type) => {
+    'inn', 'well', 'mushroom-ring', 'lodge', 'waterfall', 'shepherd-hut',
+  ] satisfies PoiType[]).map((type) => {
     const g = buildLandmark(type)
     g.y = GROUND + 4
     g.alpha = 0

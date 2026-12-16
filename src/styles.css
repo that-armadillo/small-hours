@@ -158,6 +158,7 @@ section { margin-bottom: 2.5rem; }
 
 .sessions, .bars, .category-list { list-style: none; padding: 0; margin: 0; }
 .sessions .tale { display: block; }
+.sessions .wayside { display: block; margin-top: 0.2rem; color: var(--text); opacity: 0.8; font-style: italic; }
 .sessions li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; padding: 0.7rem 0; border-bottom: 1px solid var(--line); }
 
 .start { max-width: 640px; margin: 0 auto; }

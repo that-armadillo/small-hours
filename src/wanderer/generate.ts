@@ -1,7 +1,8 @@
 // Deterministic region generation. Same seed + GEN_VERSION must always produce the same region.
 // Never change output for an existing version; add a new version instead.
 
-export const GEN_VERSION = 1
+/** 1: the original 15 kinds of place. 2: adds six more (inn, well, mushroom ring, lodge, waterfall, shepherd's hut). */
+export const GEN_VERSION = 2
 export const SIZE = 64
 
 export const Biome = { Water: 0, Grass: 1, Forest: 2, Hills: 3 } as const
@@ -11,6 +12,8 @@ export type PoiType =
   | 'watchtower' | 'ruins' | 'village' | 'campsite' | 'windmill' | 'orchard'
   | 'clearing' | 'shrine' | 'ancient-tree' | 'hermitage' | 'pond'
   | 'cave' | 'overlook' | 'standing-stones' | 'hot-spring'
+  // Version 2 onward:
+  | 'inn' | 'well' | 'mushroom-ring' | 'lodge' | 'waterfall' | 'shepherd-hut'
 
 export interface PointOfInterest {
   id: string
@@ -100,11 +103,20 @@ const POI_TYPES: Record<Exclude<Biome, 0>, PoiType[]> = {
   [Biome.Forest]: ['clearing', 'shrine', 'ancient-tree', 'hermitage', 'pond'],
   [Biome.Hills]: ['cave', 'overlook', 'watchtower', 'standing-stones', 'hot-spring'],
 }
+/** Kinds added in version 2, appended so a version-1 region still picks from exactly its old lists. */
+const POI_TYPES_V2: Record<Exclude<Biome, 0>, PoiType[]> = {
+  [Biome.Grass]: ['inn', 'well'],
+  [Biome.Forest]: ['mushroom-ring', 'lodge'],
+  [Biome.Hills]: ['waterfall', 'shepherd-hut'],
+}
+const poiTypes = (biome: Exclude<Biome, 0>, version: number) =>
+  version >= 2 ? [...POI_TYPES[biome], ...POI_TYPES_V2[biome]] : POI_TYPES[biome]
 
 const NOUNS: Record<PoiType, string> = {
   watchtower: 'Watchtower', ruins: 'Ruins', village: 'Village', campsite: 'Campsite', windmill: 'Windmill', orchard: 'Orchard',
   clearing: 'Clearing', shrine: 'Shrine', 'ancient-tree': 'Elder Tree', hermitage: 'Hermitage', pond: 'Pond',
   cave: 'Cave', overlook: 'Overlook', 'standing-stones': 'Standing Stones', 'hot-spring': 'Hot Spring',
+  inn: 'Inn', well: 'Well', 'mushroom-ring': 'Mushroom Ring', lodge: 'Lodge', waterfall: 'Falls', 'shepherd-hut': "Shepherd's Hut",
 }
 
 const ADJECTIVES = [
@@ -122,10 +134,11 @@ const OF_THE = [
 export type Character = 'Meadows' | 'Hollows' | 'Heights' | 'Marches'
 
 const CHARACTERS: { noun: Character; favoured: PoiType[] }[] = [
-  { noun: 'Meadows', favoured: ['village', 'windmill', 'orchard'] },
-  { noun: 'Hollows', favoured: ['shrine', 'hermitage', 'pond', 'clearing'] },
-  { noun: 'Heights', favoured: ['overlook', 'standing-stones', 'cave', 'hot-spring'] },
-  { noun: 'Marches', favoured: ['ruins', 'watchtower', 'campsite'] },
+  // Version-2 kinds at the end of each list: they only weigh in where they can be picked at all.
+  { noun: 'Meadows', favoured: ['village', 'windmill', 'orchard', 'well'] },
+  { noun: 'Hollows', favoured: ['shrine', 'hermitage', 'pond', 'clearing', 'mushroom-ring'] },
+  { noun: 'Heights', favoured: ['overlook', 'standing-stones', 'cave', 'hot-spring', 'waterfall', 'shepherd-hut'] },
+  { noun: 'Marches', favoured: ['ruins', 'watchtower', 'campsite', 'inn', 'lodge'] },
 ]
 
 const REGION_ADJECTIVES = ['Quiet', 'Long', 'Amber', 'Hushed', 'Green', 'Far', 'Slow', 'Pale']
@@ -133,8 +146,12 @@ const REGION_ADJECTIVES = ['Quiet', 'Long', 'Amber', 'Hushed', 'Green', 'Far', '
 const POI_COUNT = 10
 const POI_SPACING = 7
 
-/** `idPrefix` keeps place ids unique across regions; the first region uses none, so its ids never change. */
-export function generateRegion(seed: number, idPrefix = ''): Region {
+/**
+ * `idPrefix` keeps place ids unique across regions; the first region uses none, so its ids never change.
+ * `version` is the save's GEN_VERSION: places fall on the same tiles (same ids) in every version, and a
+ * version-1 region keeps its old kinds and names exactly.
+ */
+export function generateRegion(seed: number, idPrefix = '', version = GEN_VERSION): Region {
   const tiles = new Uint8Array(SIZE * SIZE)
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
@@ -197,7 +214,7 @@ export function generateRegion(seed: number, idPrefix = ''): Region {
     if (region.pois.length >= POI_COUNT) break
     if (region.pois.some((p) => Math.max(Math.abs(p.x - c.x), Math.abs(p.y - c.y)) < POI_SPACING)) continue
     const biome = tiles[tileIndex(c.x, c.y)] as Exclude<Biome, 0>
-    const types = POI_TYPES[biome].flatMap((t) => (character.favoured.includes(t) ? [t, t, t] : [t]))
+    const types = poiTypes(biome, version).flatMap((t) => (character.favoured.includes(t) ? [t, t, t] : [t]))
     const type = types[Math.floor(rand() * types.length)]
     const pool = rand() < 0.35 ? ofThe : adjectives
     const word = pool.splice(Math.floor(rand() * pool.length), 1)[0]
