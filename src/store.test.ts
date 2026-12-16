@@ -78,11 +78,41 @@ describe('undoFinish', () => {
     expect(useStore.getState().sessions).toHaveLength(1)
   })
 
+  it('still undoes with a parsed copy of the undo, as after a reload', () => {
+    const u = JSON.parse(JSON.stringify(finishOne()))
+    expect(useStore.getState().undoFinish(u)).toBe(true)
+    expect(useStore.getState().worldSaves['little-worlds']).toEqual({ before: true })
+  })
+
   it('preserves a note edited on Summary when undoing finish', () => {
     const u = finishOne()
     useStore.getState().updateSession(u.done.id, { description: 'Drafted chapter 2' })
     expect(useStore.getState().undoFinish(u)).toBe(true)
     expect(useStore.getState().active?.description).toBe('Drafted chapter 2')
+  })
+})
+
+describe('when the browser refuses to save', () => {
+  beforeEach(() => useStore.getState().resetAll())
+
+  it('still finishes the session in memory instead of throwing halfway', async () => {
+    const { storageFailing } = await import('./storageHealth')
+    const ls = (window as unknown as { localStorage: Storage }).localStorage
+    const setItem = ls.setItem
+    ls.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError')
+    }
+    try {
+      useStore.getState().startSession({ worldId: 'little-worlds' })
+      const done = useStore.getState().finish()
+      expect(done).toBeDefined()
+      expect(useStore.getState().sessions.map((s) => s.id)).toEqual([done!.id])
+      expect(storageFailing()).toBe(true)
+    } finally {
+      ls.setItem = setItem
+    }
+    useStore.getState().resetAll()
+    expect(storageFailing()).toBe(false)
   })
 })
 

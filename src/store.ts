@@ -1,10 +1,11 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist } from 'zustand/middleware'
 import { STORE_VERSION, migrate } from './migrate'
 import { DEFAULT_PREFS, type Prefs, type Volume, normalizePrefs } from './prefs'
 import * as engine from './session/engine'
 import type { ActiveSession, CompletedSession, StartOptions } from './session/engine'
 import type { SaveData } from './saveFile'
+import { safeStorage } from './storageHealth'
 import { startAllowed, worlds } from './worlds'
 
 export interface ActivityCategory {
@@ -63,6 +64,9 @@ interface Actions {
 
 const STORAGE_KEY = 'small-hours'
 
+/** By content, not identity: an undo kept across a reload (or a sync from another tab) holds a parsed copy. */
+const sameSave = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
+
 // shortcut: one localStorage blob (~5MB cap, synchronous writes). Move to IndexedDB (Dexie) when world/map data grows.
 export const useStore = create<Data & Actions>()(
   persist(
@@ -107,7 +111,7 @@ export const useStore = create<Data & Actions>()(
           const { active: running, sessions, worldSaves } = get()
           const latest = sessions.at(-1)
           // Only while nothing has moved on: no new session, this one still the latest, the world exactly as the credit left it.
-          if (running || latest?.id !== done.id || worldSaves[done.worldId] !== saveAfter) return false
+          if (running || latest?.id !== done.id || !sameSave(worldSaves[done.worldId], saveAfter)) return false
           const reopened = engine.reopen(active, done.endedAt, Date.now())
           if (latest.description) reopened.description = latest.description
           else delete reopened.description
@@ -172,6 +176,8 @@ export const useStore = create<Data & Actions>()(
     {
       name: STORAGE_KEY,
       version: STORE_VERSION,
+      // Never lets a failed write throw out of an action; the app warns instead (see StorageWarning).
+      storage: createJSONStorage(() => safeStorage(() => window.localStorage)),
       migrate: (persisted, version) => migrate(persisted, version) as Required<Data>,
       partialize: ({ categories, sessions, active, worldSaves, prefs }) => ({ categories, sessions, active, worldSaves, prefs }),
       // persist merges shallowly, so a saved `prefs` from before a new field would replace the defaults wholesale.

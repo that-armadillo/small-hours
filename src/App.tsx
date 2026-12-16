@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import type { CompletedSession } from './session/engine'
 import { type Route, parseRoute, routeHash } from './route'
-import { type FinishUndo, useStore } from './store'
+import { useStorageFailing } from './storageHealth'
+import { useStore } from './store'
+import { type StashedSummary, loadSummary, saveSummary } from './summaryStash'
 import { ActiveSessionView } from './views/ActiveSession'
 import { History } from './views/History'
 import { Home } from './views/Home'
@@ -33,9 +34,23 @@ function useRoute() {
 }
 
 export function App() {
+  return (
+    <>
+      <Screens />
+      <StorageWarning />
+    </>
+  )
+}
+
+function Screens() {
   const active = useStore((s) => s.active)
   const [route, go] = useRoute()
-  const [summary, setSummary] = useState<{ session: CompletedSession; events: string[]; undo?: FinishUndo }>()
+  // Survives a reload of this tab, so the summary and its undo aren't lost to an accidental refresh.
+  const [summary, setSummary] = useState<StashedSummary | undefined>(() => {
+    const { active, sessions } = useStore.getState()
+    return active ? undefined : loadSummary(sessions, Date.now())
+  })
+  useEffect(() => saveSummary(summary), [summary])
   const worldId = 'worldId' in route ? route.worldId : undefined
   const world = worlds.find((w) => w.id === worldId && w.playable)
   // A link to a world that doesn't exist (or isn't open yet) lands on Home.
@@ -105,6 +120,25 @@ export function App() {
         {view === 'history' && <History />}
         {view === 'settings' && <Settings />}
       </main>
+    </div>
+  )
+}
+
+/** Says so, plainly, when the browser stops accepting saves (storage full or blocked). Goes away once a save works. */
+function StorageWarning() {
+  const failing = useStorageFailing()
+  const [dismissed, setDismissed] = useState(false)
+  useEffect(() => {
+    if (!failing) setDismissed(false) // a later failure should be heard again
+  }, [failing])
+  if (!failing || dismissed) return null
+  return (
+    <div className="storage-warning" role="alert">
+      <p>
+        <strong>Small Hours can't save in this browser right now.</strong> Storage may be full or blocked. Everything is kept while
+        this tab stays open; export a save from Settings › Data to be safe.
+      </p>
+      <button className="text" onClick={() => setDismissed(true)}>Dismiss</button>
     </div>
   )
 }
