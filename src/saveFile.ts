@@ -8,15 +8,14 @@ export interface SaveData {
   categories: ActivityCategory[]
   sessions: CompletedSession[]
   worldSaves: Record<string, unknown>
-  sound: boolean
   prefs: Prefs
 }
 
 const APP = 'small-hours'
 
 export function exportSave(data: SaveData, now: number): string {
-  const { categories, sessions, worldSaves, sound, prefs } = data
-  return JSON.stringify({ app: APP, version: STORE_VERSION, exportedAt: now, data: { categories, sessions, worldSaves, sound, prefs } }, null, 2)
+  const { categories, sessions, worldSaves, prefs } = data
+  return JSON.stringify({ app: APP, version: STORE_VERSION, exportedAt: now, data: { categories, sessions, worldSaves, prefs } }, null, 2)
 }
 
 export const exportFilename = (now: number) => `small-hours-${new Date(now).toISOString().slice(0, 10)}.json`
@@ -41,7 +40,7 @@ export function parseSave(text: string): { data: SaveData } | { error: string } 
   }
   const d = migrate(file.data, file.version as number)
   if (!isObject(d)) return { error: 'The save data could not be read.' }
-  const { categories, sessions, worldSaves, sound, prefs } = d
+  const { categories, sessions, worldSaves, prefs } = d
   const ok =
     Array.isArray(categories) && categories.every((c) => isObject(c) && isStr(c.id) && isStr(c.name)) &&
     Array.isArray(sessions) &&
@@ -53,7 +52,6 @@ export function parseSave(text: string): { data: SaveData } | { error: string } 
       categories: categories as ActivityCategory[],
       sessions: sessions as CompletedSession[],
       worldSaves: worldSaves as Record<string, unknown>,
-      sound: sound === true,
       prefs: normalizePrefs(prefs),
     },
   }

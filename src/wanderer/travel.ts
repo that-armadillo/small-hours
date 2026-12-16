@@ -1,7 +1,8 @@
 import { duration } from '../format'
 import type { CompletedSession } from '../session/engine'
-import { Biome, type PointOfInterest, type PoiType, type Point, type Region, SIZE, distances, tileIndex } from './generate'
+import { Biome, GEN_VERSION, type PointOfInterest, type PoiType, type Point, type Region, SIZE, distances, tileIndex } from './generate'
 import { recordArrival } from './journal'
+import { wayside } from './lore'
 import { exploredPercent, foundPois, rewardEvents } from './rewards'
 import { MS_PER_TILE, type WandererSave, isSave, regionFor, reveal, startMask } from './save'
 
@@ -44,7 +45,11 @@ export function travel(save: WandererSave, session: Pick<CompletedSession, 'id' 
 
   const arrived = taken === path.length
   const events = taken ? [`Your traveler walked ${taken} ${taken === 1 ? 'tile' : 'tiles'}.`] : []
-  if (arrived) events.push(`You reached ${poi.name}.`)
+  if (arrived) {
+    events.push(`You reached ${poi.name}.`)
+    const happening = wayside(session.id, poi.id)
+    if (happening) events.push(happening)
+  }
   else {
     // Say how the trip stands, so a short session still shows where it got the traveler.
     const known = explored[tileIndex(poi.x, poi.y)] === '1'
@@ -143,6 +148,19 @@ export function destinationName(save: unknown): string | undefined {
   return poi && (save.explored[tileIndex(poi.x, poi.y)] === '1' ? poi.name : rumour(poi.biome))
 }
 
+/**
+ * Home's weekly recap lines. Distance is credited time at one tile a minute, so it is "about": time with no
+ * destination is banked rather than walked. Places come from journal arrivals in the week.
+ */
+export function weekRecap(save: unknown, week: { start: number; end: number }, sessions: CompletedSession[]): string[] {
+  const lines: string[] = []
+  const tiles = Math.floor(sessions.reduce((t, s) => t + s.creditedMs, 0) / MS_PER_TILE)
+  if (tiles) lines.push(`About ${tiles} ${tiles === 1 ? 'tile' : 'tiles'} walked`)
+  const reached = (isSave(save) ? save.journal ?? [] : []).filter((e) => e.at >= week.start && e.at < week.end)
+  if (reached.length) lines.push(`${reached.length === 1 ? '1 place' : `${reached.length} places`} reached: ${reached.map((e) => e.name).join(', ')}`)
+  return lines
+}
+
 /** Share of a region that must be uncovered before the road onward opens. */
 export const MOVE_ON_PCT = 50
 
@@ -151,14 +169,17 @@ export const canMoveOn = (save: WandererSave) => exploredPercent(save.explored) 
 /**
  * Leaves the current region for a freshly generated one. Journal, keepsakes and spare time carry over;
  * only the map, position and destination start again. There is no way back.
+ * The new region is built by the current generator (GEN_VERSION), so older saves meet new kinds of place
+ * from their next region on; the one they are in never changes.
  */
 export function moveOn(save: WandererSave): WandererSave {
   if (!canMoveOn(save)) return save
   const here = regionFor(save)
   const index = (save.region ?? 0) + 1
-  const next = regionFor({ ...save, region: index })
+  const next = regionFor({ ...save, region: index, version: GEN_VERSION })
   return {
     ...save,
+    version: GEN_VERSION,
     region: index,
     past: [...(save.past ?? []), { pct: exploredPercent(save.explored), found: foundPois(save, here.pois).length, places: here.pois.length }],
     position: next.start,

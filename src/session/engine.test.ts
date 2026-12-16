@@ -69,3 +69,11 @@ describe('session engine', () => {
     expect(creditedMs(back, T0 + 9 * MIN)).toBe(2 * MIN)
   })
 })
+
+describe('until-arrival sessions', () => {
+  it('keep the flag through finish, and leave it off otherwise', () => {
+    const a = start({ worldId: 'w', plannedMs: 60_000, untilArrival: true }, 0)
+    expect(finish(a, 1000).untilArrival).toBe(true)
+    expect('untilArrival' in finish(start({ worldId: 'w' }, 0), 1000)).toBe(false)
+  })
+})

@@ -41,12 +41,14 @@ export const MS_PER_TILE = 60_000
 export const regionSeed = (seed: number, index: number) =>
   index === 0 ? seed : Math.imul(seed ^ Math.imul(index, 0x9e3779b1), 0x85ebca6b) >>> 0
 
-const cache = new Map<number, Region>()
-export function regionFor(save: WandererSave): Region {
+const cache = new Map<string, Region>()
+/** The region the save is in, built by the save's own generator version so old saves never change under the player. */
+export function regionFor(save: Pick<WandererSave, 'seed' | 'version' | 'region'>): Region {
   const index = save.region ?? 0
   const seed = regionSeed(save.seed, index)
-  let r = cache.get(seed)
-  if (!r) cache.set(seed, (r = generateRegion(seed, index === 0 ? '' : `r${index}-`)))
+  const key = `${save.version}:${seed}`
+  let r = cache.get(key)
+  if (!r) cache.set(key, (r = generateRegion(seed, index === 0 ? '' : `r${index}-`, save.version)))
   return r
 }
 

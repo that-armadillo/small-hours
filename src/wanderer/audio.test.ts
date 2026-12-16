@@ -6,10 +6,10 @@ describe('soundscape', () => {
   it('never throws when WebAudio is unavailable', () => {
     const s = createSoundscape()
     expect(() => {
-      s.update({ on: true, biome: Biome.Forest, mode: 'walk' })
+      s.update({ volume: { master: 1, ambience: 1, footsteps: 1 }, biome: Biome.Forest, mode: 'walk' })
       s.arrive()
       s.bell()
-      s.update({ on: false, biome: Biome.Forest, mode: 'rest' })
+      s.update({ volume: { master: 0, ambience: 1, footsteps: 1 }, biome: Biome.Forest, mode: 'rest' })
       s.destroy()
     }).not.toThrow()
   })

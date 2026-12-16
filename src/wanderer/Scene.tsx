@@ -5,13 +5,29 @@ import { useStore } from '../store'
 import type { SceneProps } from '../worlds'
 import type { Scene, SceneState } from './pixiScene'
 import { MS_PER_TILE, isSave, regionFor } from './save'
-import { type Soundscape, createSoundscape } from './audio'
+import { notifyIfHidden } from '../notify'
+import { SOUND_ON } from '../prefs'
+import { type Soundscape, chime, createSoundscape } from './audio'
 import { paletteFor } from './cosmetics'
 import { Biome } from './generate'
 import { tale } from './lore'
 import { previewJourney, rumour } from './travel'
 
 const ARRIVAL_CARD_MS = 9000
+
+let pixi: Promise<typeof import('./pixiScene')> | undefined
+/**
+ * Starts fetching PixiJS ahead of a session (from the Start screen or Home), so the scene is ready when it opens.
+ * A function declaration, not a const: worlds.tsx reads it while this module may still be loading (import cycle).
+ */
+export function preloadScene() {
+  pixi ??= import('./pixiScene').catch((e) => {
+    pixi = undefined // let a later attempt retry
+    throw e
+  })
+  return pixi
+}
+const BIOME_NAMES: Record<number, string> = { [Biome.Grass]: 'grass', [Biome.Forest]: 'forest', [Biome.Hills]: 'hills', [Biome.Water]: 'grass' }
 
 export function WandererScene({ session, elapsedMs, paused, immersive, hud }: SceneProps) {
   const raw = useStore((s) => s.worldSaves[session.worldId])
@@ -33,7 +49,8 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
     reduced,
   }
 
-  const sound = useStore((s) => s.sound)
+  const volume = useStore((s) => s.prefs.volume)
+  const arrivalAlert = useStore((s) => s.prefs.arrivalAlert)
   const soundscape = useRef<Soundscape>(undefined)
   useEffect(() => {
     const s = (soundscape.current = createSoundscape())
@@ -43,18 +60,23 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
     }
   }, [])
   useEffect(() => {
-    soundscape.current?.update({ on: sound, biome: state.biome, mode: state.mode, nearWater: !!journey?.nearWater })
-  }, [sound, state.biome, state.mode, journey?.nearWater]) // eslint-disable-line react-hooks/exhaustive-deps
+    soundscape.current?.update({ volume, biome: state.biome, mode: state.mode, nearWater: !!journey?.nearWater })
+  }, [volume, state.biome, state.mode, journey?.nearWater]) // eslint-disable-line react-hooks/exhaustive-deps
   const wasArrived = useRef(state.arrived)
   // The arrival card shows when the traveler gets there during this session, then gives the scene back.
   const [arrivalCard, setArrivalCard] = useState(false)
   useEffect(() => {
     if (state.arrived && !wasArrived.current) {
-      soundscape.current?.arrive()
+      // An opted-in "Until I arrive" alert chimes even with the scene's sound off; otherwise the scene's own chime plays.
+      if (arrivalAlert && session.untilArrival) {
+        chime(volume.master || SOUND_ON)
+        const place = journey?.destination
+        if (place && save) notifyIfHidden(`You reached ${place.name}`, tale(place.type, place.id, regionFor(save).character), session.id)
+      } else soundscape.current?.arrive()
       setArrivalCard(true)
     }
     wasArrived.current = state.arrived
-  }, [state.arrived])
+  }, [state.arrived]) // eslint-disable-line react-hooks/exhaustive-deps
   // Its own effect, so a re-run (StrictMode, a re-render) re-arms the timer instead of leaving the card up.
   useEffect(() => {
     if (!arrivalCard) return
@@ -77,8 +99,9 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
 
   useEffect(() => {
     let dead = false
-    // PixiJS is loaded on demand so the rest of the app doesn't pay for it. If it fails the CSS backdrop stays.
-    import('./pixiScene')
+    // PixiJS is loaded on demand so the rest of the app doesn't pay for it. Until it is ready (or if it fails)
+    // the CSS backdrop, tinted for the biome underfoot, stands in for it.
+    preloadScene()
       .then((m) => m.createScene(host.current!))
       .then((s) => {
         if (dead) return s.destroy()
@@ -108,7 +131,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
   const place = journey?.destination
   return (
     <>
-      <div className="scene" aria-hidden="true" ref={host} />
+      <div className="scene" data-biome={BIOME_NAMES[state.biome]} aria-hidden="true" ref={host} />
       {arrivalCard && place && save && (
         <div className="arrival-card" role="status">
           <span className="eyebrow">You reached</span>

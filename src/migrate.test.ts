@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STORE_VERSION, migrate } from './migrate'
-import { DEFAULT_PREFS } from './prefs'
+import { DEFAULT_PREFS, SOUND_ON } from './prefs'
 
 const v1 = {
   categories: [{ id: 'focus', name: 'Focus' }],
@@ -11,14 +11,14 @@ const v1 = {
 
 describe('migrate', () => {
   it('carries a v1 blob to the current version without losing data', () => {
-    expect(STORE_VERSION).toBe(4)
+    expect(STORE_VERSION).toBe(5)
     expect(migrate(v1, 1)).toEqual({ ...v1, prefs: DEFAULT_PREFS })
   })
 
   it('adds default prefs to a v2 blob and keeps valid ones', () => {
     expect(migrate(v1, 2)).toEqual({ ...v1, prefs: DEFAULT_PREFS })
     const chosen = { ...v1, prefs: { motion: 'reduce', categoryId: 'focus', duration: 25 } }
-    expect(migrate(chosen, 2)).toEqual(chosen)
+    expect(migrate(chosen, 2)).toEqual({ ...v1, prefs: { ...DEFAULT_PREFS, ...chosen.prefs } })
   })
 
   it('repairs bad prefs field by field', () => {
@@ -29,6 +29,14 @@ describe('migrate', () => {
   it('keeps a v3 blob as it is, archived categories included', () => {
     const v3 = { ...v1, categories: [...v1.categories, { id: 'old', name: 'Old', archived: true }], prefs: DEFAULT_PREFS }
     expect(migrate(v3, 3)).toEqual(v3)
+  })
+
+  it('turns the v4 sound switch into a master volume', () => {
+    const { volume: _, ...oldPrefs } = DEFAULT_PREFS
+    const on = { ...v1, sound: true, prefs: { ...oldPrefs, motion: 'reduce' } }
+    expect(migrate(on, 4)).toEqual({ ...v1, prefs: { ...DEFAULT_PREFS, motion: 'reduce', volume: { ...DEFAULT_PREFS.volume, master: SOUND_ON } } })
+    expect(migrate({ ...v1, sound: false, prefs: oldPrefs }, 4)).toEqual({ ...v1, prefs: DEFAULT_PREFS })
+    expect(migrate({ ...v1, prefs: oldPrefs }, 4)).toEqual({ ...v1, prefs: DEFAULT_PREFS })
   })
 
   it('leaves a current-version blob untouched', () => {

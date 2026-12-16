@@ -9,6 +9,8 @@ export interface StartOptions {
   categoryId?: string
   description?: string
   plannedMs?: number
+  /** Started as "Until I arrive": the planned time is the world's goal, not a chosen length. */
+  untilArrival?: boolean
   worldId: string
 }
 
@@ -67,6 +69,7 @@ export function finish(s: ActiveSession, now: number): CompletedSession {
     categoryId: s.categoryId,
     description: s.description,
     plannedMs: s.plannedMs,
+    ...(s.untilArrival && { untilArrival: true }),
     worldId: s.worldId,
     startedAt: s.segments[0].start,
     endedAt: now,

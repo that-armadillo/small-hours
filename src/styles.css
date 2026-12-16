@@ -158,6 +158,7 @@ section { margin-bottom: 2.5rem; }
 
 .sessions, .bars, .category-list { list-style: none; padding: 0; margin: 0; }
 .sessions .tale { display: block; }
+.sessions .wayside { display: block; margin-top: 0.2rem; color: var(--text); opacity: 0.8; font-style: italic; }
 .sessions li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; padding: 0.7rem 0; border-bottom: 1px solid var(--line); }
 
 .start { max-width: 640px; margin: 0 auto; }
@@ -218,6 +219,19 @@ ul.chips .chip { cursor: default; }
   transition: filter 2s ease;
 }
 .is-paused .scene { filter: brightness(0.7) saturate(0.8); }
+/* Stand-in while PixiJS loads: the same sky, with ground in the colours of the biome underfoot. */
+.scene[data-biome="forest"] {
+  background:
+    radial-gradient(ellipse 80% 40% at 30% 100%, #23382c 60%, transparent 61%),
+    radial-gradient(ellipse 70% 35% at 80% 100%, #1c2e25 60%, transparent 61%),
+    linear-gradient(#1b1a2e, #3a2f55 55%, #c98a6b);
+}
+.scene[data-biome="hills"] {
+  background:
+    radial-gradient(ellipse 60% 55% at 25% 100%, #4b3f66 60%, transparent 61%),
+    radial-gradient(ellipse 70% 40% at 80% 100%, #3a3550 60%, transparent 61%),
+    linear-gradient(#1b1a2e, #3a2f55 55%, #c98a6b);
+}
 .hud {
   position: absolute; top: 1rem; left: 1rem; width: min(260px, calc(100vw - 2rem)); display: flex; flex-direction: column; gap: 0.45rem;
   padding: 0.7rem 0.85rem; border-radius: var(--radius); background: rgb(38 37 64 / 0.45); border: 1px solid var(--glass-line); backdrop-filter: blur(12px);
@@ -410,9 +424,11 @@ button.text.quiet:hover:not(:disabled) { color: var(--accent); }
 .continue-text .eyebrow { margin: 0 0 0.2rem; font-size: 0.75rem; }
 .continue-text strong { font-size: 1.15rem; font-weight: 600; }
 .continue-actions { display: flex; align-items: center; gap: 0.5rem; }
+.continue-actions button { white-space: nowrap; }
 @media (max-width: 640px) {
   .continue { grid-template-columns: 5.5rem 1fr; gap: 0.9rem; padding: 0.75rem; }
   .continue-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  .continue-actions { flex-wrap: wrap; }
   .continue-actions .primary { flex: 1; }
 }
 
@@ -448,3 +464,37 @@ button.text.row-edit:hover, button.text.row-edit:focus-visible { opacity: 1; }
 .dialog.edit-session { width: min(480px, 94vw); }
 button.text.danger-text { color: #f3b5b5; margin-right: auto; }
 .map-veil { opacity: 0; pointer-events: none; }
+
+/* Sound levels in Settings: label, slider, value on one row. */
+.level { display: grid; grid-template-columns: 5.5rem 1fr 2.75rem; align-items: center; gap: 0.75rem; }
+.level input[type="range"] { width: 100%; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; accent-color: var(--accent); }
+.level input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.level input:disabled { opacity: 0.45; }
+.level output { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Region atlas: one card per region, the current one first. */
+.text-link { display: inline-block; margin-top: 0.5rem; color: var(--accent); text-decoration: none; font-weight: 500; }
+.text-link:hover, .text-link:focus-visible { text-decoration: underline; }
+.atlas-title { font-size: 1.5rem; color: var(--text); margin: 0 0 0.35rem; }
+.atlas { list-style: none; padding: 0; margin: 1.25rem 0 2.5rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
+.atlas-region { display: flex; flex-direction: column; gap: 0.85rem; }
+.atlas-region.is-current { border-color: rgb(242 184 128 / 0.45); }
+.atlas-head { display: flex; flex-direction: column; gap: 0.15rem; }
+.atlas-head .eyebrow { margin: 0; font-size: 0.75rem; }
+.atlas-head h3 { margin: 0; font-size: 1.2rem; font-weight: 600; }
+.atlas-keepsakes { margin: 0; }
+
+/* Weekly recap on Home: total, time per activity, and a line or two from each world. */
+.recap { margin: -1rem 0 2.5rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.recap + .continue { margin-top: -1.5rem; }
+.recap .section-head { margin: 0; justify-content: space-between; }
+.recap .eyebrow { margin: 0; }
+.recap-total { font-size: 1.15rem; font-weight: 600; }
+.recap-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.recap-list li { display: grid; grid-template-columns: minmax(7rem, 11rem) 1fr auto; align-items: center; gap: 0.75rem; }
+.recap-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.recap-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent-grad); }
+.recap-world { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+@media (max-width: 640px) {
+  .recap-list li { grid-template-columns: 6.5rem 1fr auto; gap: 0.5rem; }
+}

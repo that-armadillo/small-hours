@@ -1,11 +1,12 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { ActiveSession, CompletedSession } from './session/engine'
 import { useStore } from './store'
+import { WandererAtlas } from './wanderer/AtlasView'
 import { WandererCustomize } from './wanderer/CustomizeView'
 import { WandererJournal } from './wanderer/JournalView'
 import { type PanelProps, WandererPanel } from './wanderer/Panel'
-import { WandererScene } from './wanderer/Scene'
-import { canStart, creditSession, destinationName, suggestedMs } from './wanderer/travel'
+import { WandererScene, preloadScene } from './wanderer/Scene'
+import { canStart, creditSession, destinationName, suggestedMs, weekRecap } from './wanderer/travel'
 
 export interface SceneProps {
   session: ActiveSession
@@ -29,10 +30,14 @@ export interface WorldDefinition {
   Panel?: ComponentType<PanelProps>
   /** A list of the world's discoveries, shown on its page when present. */
   Journal?: ComponentType
+  /** A page of its own about past progress (e.g. the regions visited), linked from the world's page. */
+  Atlas?: ComponentType
   /** Cosmetic choices, shown on its page when present. */
   Customize?: ComponentType
   /** What fills the screen during a session. Worlds without one get a plain backdrop. */
   Scene?: ComponentType<SceneProps>
+  /** Fetches the Scene's heavy parts ahead of time; called when a session is about to start. Best-effort. */
+  preloadScene?: () => Promise<unknown>
   /** Time needed to reach the world's current goal, offered as a session length. */
   suggestedMs?: (save: unknown) => number | undefined
   /** Whether a session may begin; worlds without it always allow one. */
@@ -41,9 +46,14 @@ export interface WorldDefinition {
   startBlockedHint?: string
   /** Where the current session is headed, for display. */
   destinationName?: (save: unknown) => string | undefined
+  /** Lines for Home's weekly recap about [start, end), from the save and that week's sessions in this world. */
+  weekRecap?: (save: unknown, week: { start: number; end: number }, sessions: CompletedSession[]) => string[]
   /** Called once per finished session; returns the new save and lines for the summary. */
   onCredit?: (save: unknown, session: CompletedSession) => { save: unknown; events: string[] }
 }
+
+/** Warms up a world's scene a moment before it is likely needed. Never throws; a failure just means loading later. */
+export const warmScene = (world: WorldDefinition) => void world.preloadScene?.().catch(() => {})
 
 /** The one gate every session start goes through. */
 export const startAllowed = (world: WorldDefinition, save: unknown) => world.canStart?.(save) ?? true
@@ -73,9 +83,12 @@ export const worlds: WorldDefinition[] = [
     playable: true,
     Panel: WandererPanel,
     Journal: WandererJournal,
+    Atlas: WandererAtlas,
     Customize: WandererCustomize,
     Scene: WandererScene,
+    preloadScene,
     onCredit: creditSession,
+    weekRecap,
     suggestedMs,
     canStart,
     destinationName,
