@@ -20,18 +20,23 @@ export function ActiveSessionView({ active, onFinished }: Props) {
   const [immersive, setImmersive] = useState(false)
   const [mapOpen, setMapOpen] = useState(false)
   const idle = useIdle(3500)
-  const sound = useStore((s) => s.prefs.volume.master > 0)
+  const master = useStore((s) => s.prefs.volume.master)
+  const sound = master > 0
+  const lastMaster = useRef(master || SOUND_ON)
+  if (master > 0) lastMaster.current = master
   const setVolume = useStore((s) => s.setVolume)
 
   const World = worlds.find((w) => w.id === active.worldId)
   const Scene = World?.Scene
   const paused = isPaused(active)
-  const elapsed = creditedMs(active, now)
+  const stale = isStale(active, now)
+  const elapsed = creditedMs(active, stale ? active.lastSeenAt : now)
+  const scenePaused = paused || stale
   const planned = active.plannedMs
   const milestone = Math.floor(elapsed / ANNOUNCE_MS)
   const reached = planned !== undefined && elapsed >= planned
   // Keep the screen on while the timer runs; let it sleep on pause.
-  useWakeLock(!paused)
+  useWakeLock(!scenePaused)
   const end = () => {
     // Read at call time: the recovery dialog may have just capped the session.
     const { active: before, worldSaves } = useStore.getState()
@@ -85,7 +90,7 @@ export function ActiveSessionView({ active, onFinished }: Props) {
   return (
     <div className={`session ${paused ? 'is-paused' : ''}`}>
       {Scene ? (
-        <Scene session={active} elapsedMs={elapsed} paused={paused} immersive={immersive} hud={null} />
+        <Scene session={active} elapsedMs={elapsed} paused={scenePaused} immersive={immersive} hud={null} />
       ) : (
         <>
           <div className="scene" aria-hidden="true" />
@@ -120,7 +125,7 @@ export function ActiveSessionView({ active, onFinished }: Props) {
             )}
             <button onClick={end}>End session</button>
             {Scene && (
-              <button className="sound-toggle" aria-label="Sound" aria-pressed={sound} onClick={() => setVolume({ master: sound ? 0 : SOUND_ON })}>
+              <button className="sound-toggle" aria-label="Sound" aria-pressed={sound} onClick={() => setVolume({ master: sound ? 0 : lastMaster.current })}>
                 <span aria-hidden="true">{sound ? '♪ On' : '♪ Off'}</span>
               </button>
             )}
@@ -130,7 +135,7 @@ export function ActiveSessionView({ active, onFinished }: Props) {
         )}
       </div>
       {mapOpen && World?.Panel && <MapOverlay Panel={World.Panel} elapsedMs={elapsed} onClose={() => setMapOpen(false)} />}
-      {isStale(active, now) && <Recovery active={active} now={now} onFinish={end} />}
+      {stale && <Recovery active={active} now={now} onFinish={end} />}
     </div>
   )
 }

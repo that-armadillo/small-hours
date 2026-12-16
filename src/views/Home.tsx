@@ -93,7 +93,7 @@ function Recap() {
         {recap.byActivity.map((a) => (
           <li key={a.categoryId ?? 'none'}>
             <span>{categoryName(a.categoryId)}</span>
-            <span className="recap-bar" aria-hidden="true"><span style={{ width: `${(100 * a.ms) / recap.byActivity[0].ms}%` }} /></span>
+            <span className="recap-bar" aria-hidden="true"><span style={{ width: `${(100 * a.ms) / Math.max(1, recap.byActivity[0].ms)}%` }} /></span>
             <span className="muted">{duration(a.ms)}</span>
           </li>
         ))}

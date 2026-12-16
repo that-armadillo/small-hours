@@ -16,7 +16,7 @@ export function History() {
   const byCategory = new Map<string | undefined, number>()
   for (const s of sessions) byCategory.set(s.categoryId, (byCategory.get(s.categoryId) ?? 0) + s.creditedMs)
   const rows = [...byCategory].sort((a, b) => b[1] - a[1])
-  const max = rows[0]?.[1] ?? 1
+  const max = Math.max(1, rows[0]?.[1] ?? 0)
 
   if (!sessions.length) {
     return (

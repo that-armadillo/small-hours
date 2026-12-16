@@ -102,8 +102,9 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
     // PixiJS is loaded on demand so the rest of the app doesn't pay for it. Until it is ready (or if it fails)
     // the CSS backdrop, tinted for the biome underfoot, stands in for it.
     preloadScene()
-      .then((m) => m.createScene(host.current!))
+      .then((m) => (dead || !host.current ? undefined : m.createScene(host.current)))
       .then((s) => {
+        if (!s) return
         if (dead) return s.destroy()
         scene.current = s
         s.set(latest.current)
@@ -143,7 +144,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
         <div className="hud">
           {journey?.destination && (
             <>
-              <p className="hud-note" aria-live="polite">{journey.arrived ? `You reached ${name}.` : `Heading for ${name}`}</p>
+              <p className="hud-note" aria-live={arrivalCard ? undefined : 'polite'}>{journey.arrived ? `You reached ${name}.` : `Heading for ${name}`}</p>
               {!journey.arrived && (
                 <>
                   <Bar label="Trip" value={progress} max={1} valueText={toGo} />

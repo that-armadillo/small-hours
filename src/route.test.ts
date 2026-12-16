@@ -18,5 +18,6 @@ describe('route', () => {
     expect(parseRoute('')).toEqual({ view: 'home' })
     expect(parseRoute('#/nope')).toEqual({ view: 'home' })
     expect(parseRoute('#/w/')).toEqual({ view: 'home' })
+    expect(parseRoute('#/w/%E0%A4%A')).toEqual({ view: 'home' })
   })
 })

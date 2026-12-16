@@ -40,13 +40,14 @@ export function Settings() {
       if (d) moveCategory(d.id, d.slot > d.from ? d.slot - 1 : d.slot)
       setDrag(undefined)
     }
+    const cancel = () => setDrag(undefined)
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', end)
-    window.addEventListener('pointercancel', end)
+    window.addEventListener('pointercancel', cancel)
     return () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', end)
-      window.removeEventListener('pointercancel', end)
+      window.removeEventListener('pointercancel', cancel)
     }
   }, [drag?.id, moveCategory]) // rebind only when a drag starts or ends, not on every slot change
 
@@ -94,6 +95,7 @@ export function Settings() {
                     </svg>
                   </button>
                   <input
+                    key={c.name}
                     aria-label={`Rename ${c.name}`}
                     defaultValue={c.name}
                     onBlur={(e) => {
@@ -101,7 +103,13 @@ export function Settings() {
                       if (name) renameCategory(c.id, name)
                       else e.target.value = c.name
                     }}
-                    onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur()
+                      if (e.key === 'Escape') {
+                        e.currentTarget.value = c.name
+                        e.currentTarget.blur()
+                      }
+                    }}
                   />
                   <button className="text quiet" aria-label={`Archive ${c.name}`} disabled={categories.length <= 1} onClick={() => setArchived(c.id, true)}>
                     Archive
@@ -276,8 +284,13 @@ function ResetDialog({ onClose }: { onClose: () => void }) {
               onPointerUp={cancelHold}
               onPointerLeave={cancelHold}
               onPointerCancel={cancelHold}
-              onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && !e.repeat && startHold()}
-              onKeyUp={cancelHold}
+              onKeyDown={(e) => {
+                if (e.key === ' ' || e.key === 'Enter') {
+                  e.preventDefault()
+                  if (!e.repeat) startHold()
+                }
+              }}
+              onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && cancelHold()}
               onBlur={cancelHold}
               onContextMenu={(e) => e.preventDefault()}
             >
@@ -306,15 +319,19 @@ function SaveFile() {
     const url = URL.createObjectURL(new Blob([exportSave({ categories, sessions, worldSaves, prefs }, now)], { type: 'application/json' }))
     const a = Object.assign(document.createElement('a'), { href: url, download: exportFilename(now) })
     a.click()
-    URL.revokeObjectURL(url)
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   const choose = async (file?: File) => {
     if (!file) return
-    const result = parseSave(await file.text())
-    if ('error' in result) return setError(result.error)
-    setError(undefined)
-    setPending(result.data)
+    try {
+      const result = parseSave(await file.text())
+      if ('error' in result) return setError(result.error)
+      setError(undefined)
+      setPending(result.data)
+    } catch {
+      setError("Couldn't read that file.")
+    }
   }
 
   return (
