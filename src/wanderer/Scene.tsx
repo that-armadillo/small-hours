@@ -8,6 +8,7 @@ import { MS_PER_TILE, isSave, regionFor } from './save'
 import { notifyIfHidden } from '../notify'
 import { SOUND_ON } from '../prefs'
 import { type Soundscape, chime, createSoundscape } from './audio'
+import { CAMP_AFTER_MS } from './atmosphere'
 import { paletteFor } from './cosmetics'
 import { Biome } from './generate'
 import { tale } from './lore'
@@ -59,9 +60,18 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
       soundscape.current = undefined
     }
   }, [])
+  const [camping, setCamping] = useState(false)
   useEffect(() => {
-    soundscape.current?.update({ volume, biome: state.biome, mode: state.mode, nearWater: !!journey?.nearWater })
-  }, [volume, state.biome, state.mode, journey?.nearWater]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (state.mode !== 'rest') {
+      setCamping(false)
+      return
+    }
+    const id = setTimeout(() => setCamping(true), CAMP_AFTER_MS)
+    return () => clearTimeout(id)
+  }, [state.mode])
+  useEffect(() => {
+    soundscape.current?.update({ volume, biome: state.biome, mode: state.mode, nearWater: !!journey?.nearWater, camping })
+  }, [volume, state.biome, state.mode, journey?.nearWater, camping]) // eslint-disable-line react-hooks/exhaustive-deps
   const wasArrived = useRef(state.arrived)
   // The arrival card shows when the traveler gets there during this session, then gives the scene back.
   const [arrivalCard, setArrivalCard] = useState(false)

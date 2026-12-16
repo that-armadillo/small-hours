@@ -2,7 +2,7 @@ import { Application, Container, Graphics } from 'pixi.js'
 import { Biome, type PoiType, mulberry32 } from './generate'
 import { type Palette, paletteById } from './cosmetics'
 import { FRAMES, PAL } from './sprite'
-import { STRIKE_MS, daylight, strikeAt, weatherAt } from './atmosphere'
+import { CAMP_AFTER_MS, DAY_MS, STRIKE_MS, daylight, strikeAt, weatherAt } from './atmosphere'
 
 // Side-scrolling journey scene. Pure presentation: it is told what to show and never touches saves.
 // shortcut: all art is drawn in code from these specs; swap in pixel-art sprites later in Phase 3.
@@ -27,7 +27,6 @@ export interface Scene {
 const H = 300 // design height; everything scales from this
 const W = 1200 // width of one repeating strip
 const GROUND = 250
-const CAMP_AFTER_MS = 60_000 // a rest this long turns into a campsite
 const SPEED = { walk: 60, stroll: 18, rest: 0 } // design units per second
 
 type Kind = 'hills' | 'peaks' | 'trees' | 'bushes' | 'rocks' | 'flat'
@@ -73,15 +72,46 @@ const BIOMES: Record<number, Layer[]> = {
   ],
 }
 
-const SKY = [0x1b1a2e, 0x3a2f55, 0x7a4f6e, 0xc98a6b]
+type SkyStops = [number, number, number, number]
+const SKY_NIGHT: SkyStops = [0x0d0e20, 0x181b38, 0x26264a, 0x353158]
+const SKY_DAWN: SkyStops = [0x24264d, 0x5c3d68, 0xb8667a, 0xf2b578]
+const SKY_DAY: SkyStops = [0x4679b8, 0x6ba0d4, 0x9ec4e2, 0xdce2d6]
+const SKY_DUSK: SkyStops = [0x1b1a2e, 0x3a2f55, 0x7a4f6e, 0xc98a6b]
+
 const mix = (a: number, b: number, t: number) => {
   const ch = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t)
   return (ch(16) << 16) | (ch(8) << 8) | ch(0)
 }
-const skyAt = (t: number) => {
-  const f = t * (SKY.length - 1)
-  const i = Math.min(SKY.length - 2, Math.floor(f))
-  return mix(SKY[i], SKY[i + 1], f - i)
+
+export function skyStopsAt(now: number): SkyStops {
+  const phase = (((now % DAY_MS) + DAY_MS) % DAY_MS) / DAY_MS
+  const light = daylight(now)
+  const twilight = 1 - Math.abs(2 * light - 1)
+  const twilightPalette = phase < 0.5 ? SKY_DAWN : SKY_DUSK
+  return [0, 1, 2, 3].map((i) => {
+    const base = mix(SKY_NIGHT[i], SKY_DAY[i], light)
+    return mix(base, twilightPalette[i], twilight)
+  }) as SkyStops
+}
+
+const skyAt = (stops: SkyStops, t: number) => {
+  const f = t * (stops.length - 1)
+  const i = Math.min(stops.length - 2, Math.floor(f))
+  return mix(stops[i], stops[i + 1], f - i)
+}
+
+export function celestialArc(now: number, viewW: number) {
+  const phase = (((now % DAY_MS) + DAY_MS) % DAY_MS) / DAY_MS
+  const sunAngle = (phase - 0.25) * Math.PI * 2
+  const moonAngle = sunAngle + Math.PI
+  return {
+    sunX: viewW * (0.5 - 0.36 * Math.cos(sunAngle)),
+    sunY: GROUND - 40 - 170 * Math.sin(sunAngle),
+    sunVis: Math.max(0, Math.sin(sunAngle)),
+    moonX: viewW * (0.5 - 0.36 * Math.cos(moonAngle)),
+    moonY: GROUND - 40 - 170 * Math.sin(moonAngle),
+    moonVis: Math.max(0, Math.sin(moonAngle)),
+  }
 }
 
 /** One seamless strip: every wave completes whole cycles in W, so copies tile without a seam. */
@@ -212,32 +242,76 @@ function buildTent() {
 const STONE = 0x6f6a7a
 const DARK = 0x2a2438
 const LIT = 0xf2b880
-function buildLandmark(type: PoiType) {
+interface LandmarkView {
+  type: PoiType
+  g: Container
+  update?: (t: number, dark: number, reduced: boolean) => void
+}
+
+function buildLandmark(type: PoiType): Omit<LandmarkView, 'type'> {
+  const c = new Container()
   const g = new Graphics()
-  const r = (x: number, y: number, w: number, h: number, c: number) => g.rect(x, y, w, h).fill(c)
+  c.addChild(g)
+  const r = (x: number, y: number, w: number, h: number, col: number) => g.rect(x, y, w, h).fill(col)
+
+  const addWindowGlow = (windows: [number, number, number, number][]) => {
+    const halo = new Graphics()
+    halo.blendMode = 'add'
+    const lit = new Graphics()
+    for (const [x, y, w, h] of windows) {
+      lit.rect(x, y, w, h).fill(LIT)
+      const cx = x + w / 2
+      const cy = y + h / 2
+      halo.circle(cx, cy, 13).fill({ color: 0xffa848, alpha: 0.25 })
+      halo.circle(cx, cy, 7).fill({ color: 0xffa848, alpha: 0.35 })
+    }
+    c.addChild(halo, lit)
+    return (t: number, dark: number, reduced: boolean) => {
+      const flick = reduced ? 1 : 0.86 + 0.14 * Math.sin(t * 9.5) * Math.sin(t * 5.7)
+      lit.alpha = 0.78 + 0.22 * flick
+      halo.alpha = (0.1 + 0.28 * dark) * flick
+    }
+  }
+
   switch (type) {
     case 'watchtower':
       r(-8, -46, 16, 46, STONE); r(-11, -54, 22, 8, STONE); r(-11, -57, 5, 3, STONE); r(6, -57, 5, 3, STONE)
-      r(-2, -34, 4, 7, LIT); r(0, -70, 1, 14, DARK); r(1, -70, 9, 5, 0xb0413e)
-      break
+      r(0, -70, 1, 14, DARK); r(1, -70, 9, 5, 0xb0413e)
+      return { g: c, update: addWindowGlow([[-2, -34, 4, 7]]) }
     case 'ruins':
       r(-26, -28, 7, 28, STONE); r(-8, -40, 7, 40, STONE); r(-9, -42, 4, 2, STONE)
       r(10, -16, 7, 16, STONE); r(22, -8, 10, 8, STONE); r(-27, -33, 30, 5, STONE)
       break
-    case 'village':
+    case 'village': {
+      const wins: [number, number, number, number][] = []
       for (const [x, w, h] of [[-34, 22, 18], [-6, 26, 24], [26, 20, 16]]) {
         r(x, -h, w, h, 0x8a6a4c)
         g.poly([x - 3, -h, x + w / 2, -h - 12, x + w + 3, -h]).fill(0xb0413e)
-        r(x + w / 2 - 2, -h + 5, 4, 5, LIT)
+        wins.push([x + w / 2 - 2, -h + 5, 4, 5])
       }
-      break
-    case 'campsite':
+      return { g: c, update: addWindowGlow(wins) }
+    }
+    case 'campsite': {
       for (const x of [-22, 6]) {
         g.poly([x, 0, x + 17, -26, x + 34, 0]).fill(x < 0 ? 0xc9784a : 0x7a8a5a)
         g.poly([x + 17, -14, x + 11, 0, x + 23, 0]).fill(0x3a2418)
       }
-      r(-4, -4, 8, 4, 0x5a3e2b); r(-2, -9, 4, 5, 0xff8a30)
-      break
+      r(-4, -4, 8, 4, 0x5a3e2b)
+      const halo = new Graphics()
+      halo.circle(0, -7, 16).fill({ color: 0xffa040, alpha: 0.25 }).circle(0, -7, 9).fill({ color: 0xffa040, alpha: 0.25 })
+      halo.blendMode = 'add'
+      const fire = new Graphics().rect(-2, -5, 4, 5).fill(0xff8a30).rect(-1, -7, 2, 3).fill(0xffd070)
+      fire.y = -4
+      c.addChild(halo, fire)
+      return {
+        g: c,
+        update: (t, dark, reduced) => {
+          const flick = reduced ? 1 : 0.85 + 0.15 * Math.sin(t * 12) * Math.sin(t * 6.8)
+          fire.scale.y = flick
+          halo.alpha = (0.14 + 0.3 * dark) * flick
+        },
+      }
+    }
     case 'clearing':
       r(-22, -4, 44, 4, 0xcfd8a0) // a pale patch of sunlit grass
       r(-6, -12, 12, 12, 0x8a5a3c); r(-6, -14, 12, 3, 0xc9a070)
@@ -259,11 +333,21 @@ function buildLandmark(type: PoiType) {
       r(-30, -6, 60, 6, 0x8a7d6b); r(-30, -22, 3, 16, 0x5a3e2b); r(27, -22, 3, 16, 0x5a3e2b)
       r(-30, -22, 60, 2, 0x5a3e2b); r(-6, -34, 2, 28, 0x5a3e2b); r(-4, -34, 14, 7, 0xc9a070)
       break
-    case 'windmill':
+    case 'windmill': {
       r(-10, -26, 20, 26, 0x8a6a4c); g.poly([-13, -26, 0, -40, 13, -26]).fill(0xb0413e); r(-3, -12, 6, 12, DARK)
-      g.poly([-3, -31, -27, -55, -23, -58, 0, -34]).fill(0xe8dcc0); g.poly([3, -29, 27, -5, 23, -2, 0, -26]).fill(0xe8dcc0)
-      g.poly([3, -31, 27, -55, 23, -58, 0, -34]).fill(0xd6c8a6); g.poly([-3, -29, -27, -5, -23, -2, 0, -26]).fill(0xd6c8a6)
-      break
+      const sails = new Graphics()
+      sails.poly([-3, -1, -27, -25, -23, -28, 0, -4]).fill(0xe8dcc0).poly([3, 1, 27, 25, 23, 28, 0, 4]).fill(0xe8dcc0)
+      sails.poly([3, -1, 27, -25, 23, -28, 0, -4]).fill(0xd6c8a6).poly([-3, 1, -27, 25, -23, 28, 0, 4]).fill(0xd6c8a6)
+      sails.circle(0, 0, 2.5).fill(DARK)
+      sails.y = -30
+      c.addChild(sails)
+      return {
+        g: c,
+        update: (t, _dark, reduced) => {
+          if (!reduced) sails.rotation = t * 0.45
+        },
+      }
+    }
     case 'orchard':
       for (const x of [-26, 0, 26]) { r(x - 1, -10, 3, 10, 0x5a3e2b); r(x - 9, -28, 18, 18, 0x3f6b3c); r(x - 5, -20, 3, 3, 0xd0453e); r(x + 2, -24, 3, 3, 0xd0453e) }
       break
@@ -278,15 +362,30 @@ function buildLandmark(type: PoiType) {
     case 'standing-stones':
       r(-24, -30, 8, 30, STONE); r(-4, -40, 9, 40, STONE); r(16, -26, 8, 26, STONE); r(-1, -28, 2, 9, 0x8ad0e0)
       break
-    case 'hot-spring':
+    case 'hot-spring': {
       r(-30, -4, 60, 4, 0x6a6258); r(-24, -7, 48, 4, 0x7ac0c8)
-      for (const [x, h] of [[-12, 8], [-4, 12], [6, 9]]) r(x, -7 - h - 6, 3, h, 0xe8e4f0)
-      break
+      const wisps = [-12, -4, 6].map((bx, i) => {
+        const wg = new Graphics().rect(-1.5, -5, 3, 10).fill(0xe8e4f0)
+        c.addChild(wg)
+        return { bx, phase: i / 3, wg }
+      })
+      return {
+        g: c,
+        update: (t, _dark, reduced) => {
+          for (const w of wisps) {
+            const p = ((reduced ? 0.35 : t * 0.25) + w.phase) % 1
+            w.wg.x = w.bx + Math.sin(p * Math.PI * 2 + w.phase * 6) * 2
+            w.wg.y = -10 - p * 16
+            w.wg.alpha = Math.sin(p * Math.PI) * 0.55
+          }
+        },
+      }
+    }
     case 'inn':
       r(-22, -30, 44, 30, 0x8a6a4c); g.poly([-26, -30, 0, -46, 26, -30]).fill(0x6a3a2e); r(10, -54, 6, 14, STONE)
-      r(-4, -14, 8, 14, DARK); r(-16, -24, 6, 6, LIT); r(10, -24, 6, 6, LIT)
+      r(-4, -14, 8, 14, DARK)
       r(24, -26, 2, 14, 0x5a3e2b); r(26, -24, 10, 7, 0xc9a070) // hanging sign
-      break
+      return { g: c, update: addWindowGlow([[-16, -24, 6, 6], [10, -24, 6, 6]]) }
     case 'well':
       r(-14, -14, 28, 14, STONE); r(-16, -16, 32, 3, 0x7a7266); r(-12, -38, 3, 22, 0x5a3e2b); r(9, -38, 3, 22, 0x5a3e2b)
       g.poly([-18, -36, 0, -48, 18, -36]).fill(0xb0413e); r(-1, -34, 2, 12, 0xc9a070); r(-3, -22, 6, 5, 0x6a4e38)
@@ -299,28 +398,47 @@ function buildLandmark(type: PoiType) {
     case 'lodge':
       r(-26, -22, 52, 22, 0x6a4e38)
       for (const y of [-18, -12, -6]) r(-26, y, 52, 1, 0x4a3426) // log lines
-      g.poly([-30, -22, 0, -40, 30, -22]).fill(0x3f5a3a); r(-4, -14, 8, 14, DARK); r(12, -16, 6, 5, LIT)
+      g.poly([-30, -22, 0, -40, 30, -22]).fill(0x3f5a3a); r(-4, -14, 8, 14, DARK)
       for (const x of [30, 36]) r(x, -8, 5, 8, 0x8a5a3c)
-      break
-    case 'waterfall':
+      return { g: c, update: addWindowGlow([[12, -16, 6, 5]]) }
+    case 'waterfall': {
       r(-30, -60, 20, 60, 0x6a6258); r(10, -60, 20, 60, 0x6a6258); r(-10, -60, 20, 4, 0x7a7266)
       r(-8, -56, 16, 52, 0x8ac4e0); r(-4, -56, 3, 52, 0xd8eef6); r(-24, -4, 48, 4, 0x4a78a6)
-      for (const x of [-12, 8]) r(x, -9, 4, 3, 0xe8e4f0)
-      break
+      const shimmer = new Graphics()
+      c.addChild(shimmer)
+      let lastDraw = -1
+      const cols = [-6, -2, 2, 5, -4]
+      return {
+        g: c,
+        update: (t, _dark, reduced) => {
+          if (reduced && lastDraw === 0) return
+          shimmer.clear()
+          const shift = reduced ? 0 : t * 34
+          for (let i = 0; i < cols.length; i++) {
+            const y = -56 + ((shift + i * 11) % 44)
+            shimmer.rect(cols[i], y, 2, 6).fill({ color: 0xe8f6ff, alpha: 0.65 })
+          }
+          const bob = reduced ? 0 : Math.sin(t * 2.4) * 1.5
+          shimmer.rect(-12, -9 + bob, 4, 3).fill({ color: 0xe8e4f0, alpha: 0.75 })
+          shimmer.rect(8, -9 - bob, 4, 3).fill({ color: 0xe8e4f0, alpha: 0.75 })
+          lastDraw = reduced ? 0 : t
+        },
+      }
+    }
     case 'shepherd-hut':
       r(-14, -20, 28, 16, 0xe8dcc0); g.poly([-17, -20, 0, -30, 17, -20]).fill(0x5a5a6a); r(-3, -14, 6, 10, DARK)
       for (const x of [-12, 10]) r(x, -4, 3, 4, 0x3a2418) // wheels
       for (const x of [22, 32]) { r(x, -8, 8, 5, 0xf3ece0); r(x + 6, -9, 3, 3, 0x2a2438) }
       break
   }
-  return g
+  return { g: c }
 }
 
 export async function createScene(host: HTMLElement): Promise<Scene> {
   const app = new Application()
   await app.init({
     resizeTo: host,
-    background: SKY[0],
+    background: SKY_NIGHT[0],
     antialias: false,
     resolution: Math.min(window.devicePixelRatio || 1, 2),
     autoDensity: true,
@@ -352,7 +470,11 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
 
   const sky = new Graphics()
   const bands = 24
-  for (let i = 0; i < bands; i++) sky.rect(-W, (i * H) / bands, W * 5, H / bands + 1).fill(skyAt((i / bands) * 0.85))
+  const drawSky = (stops: SkyStops) => {
+    sky.clear()
+    for (let i = 0; i < bands; i++) sky.rect(-W, (i * H) / bands, W * 5, H / bands + 1).fill(skyAt(stops, (i / bands) * 0.85))
+  }
+  drawSky(skyStopsAt(Date.now()))
   root.addChild(sky)
 
   const sets = Object.entries(BIOMES).map(([biome, layers]) => ({ biome: Number(biome), ...buildSet(layers, 7 + Number(biome)) }))
@@ -363,13 +485,18 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   const stars = new Graphics()
   for (let i = 0; i < 60; i++) stars.rect(rnd() * W, rnd() * 150, 1.5, 1.5)
   stars.fill(0xf3ece0)
+  const sun = new Graphics()
+  sun.circle(0, 0, 28).fill({ color: 0xffffff, alpha: 0.08 })
+    .circle(0, 0, 18).fill({ color: 0xffffff, alpha: 0.18 })
+    .circle(0, 0, 10).fill({ color: 0xffffff, alpha: 0.95 })
   const p1x = 9.675, p1y = 5.234, p2x = -2.315, p2y = -10.754
   const a1 = Math.atan2(p1y, p1x), a2 = Math.atan2(p2y, p2x)
   const b1 = Math.atan2(p1y + 3, p1x - 4), b2 = Math.atan2(p2y + 3, p2x - 4)
   const moon = new Graphics().arc(0, 0, 11, a1, a2, false).arc(4, -3, 10, b2, b1, true).closePath().fill(0xf3ece0)
   moon.y = 48
   root.addChildAt(stars, 1)
-  root.addChildAt(moon, 2)
+  root.addChildAt(sun, 2)
+  root.addChildAt(moon, 3)
 
   const clouds = new Graphics()
   for (let i = 0; i < 7; i++) {
@@ -379,7 +506,10 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     for (const dx of [0, W]) clouds.rect(cx + dx, cy, w, 12).rect(cx + dx + 14, cy - 8, 50, 10) // second copy keeps the drift seamless
   }
   clouds.fill(0xe8e4f0)
-  root.addChildAt(clouds, 3)
+  root.addChildAt(clouds, 4)
+
+  const birds = new Graphics()
+  root.addChildAt(birds, 5)
 
   const mist = new Graphics()
   for (let i = 0; i < 8; i++) {
@@ -388,22 +518,25 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   }
   root.addChildAt(mist, root.children.length)
 
-  const landmarks = ([
+  const landmarks: LandmarkView[] = ([
     'watchtower', 'ruins', 'village', 'campsite', 'windmill', 'orchard', 'clearing', 'shrine', 'ancient-tree',
     'hermitage', 'pond', 'cave', 'overlook', 'standing-stones', 'hot-spring',
     'inn', 'well', 'mushroom-ring', 'lodge', 'waterfall', 'shepherd-hut',
   ] satisfies PoiType[]).map((type) => {
-    const g = buildLandmark(type)
-    g.y = GROUND + 4
-    g.alpha = 0
-    return { type, g }
+    const built = buildLandmark(type)
+    built.g.y = GROUND + 4
+    built.g.alpha = 0
+    return { type, ...built }
   })
   const tent = buildTent()
   tent.y = GROUND + 4
   tent.alpha = 0
   const traveler = buildTraveler()
   traveler.c.y = GROUND + 4
-  root.addChild(...landmarks.map((l) => l.g), tent, traveler.c)
+  const leaves = new Graphics()
+  const fireflies = new Graphics()
+  fireflies.blendMode = 'add'
+  root.addChild(...landmarks.map((l) => l.g), tent, traveler.c, leaves, fireflies)
 
   const overlay = new Graphics().rect(-W, 0, W * 5, H).fill(0xffffff)
   const glow = new Graphics()
@@ -415,6 +548,27 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   const flash = new Graphics().rect(-W, 0, W * 5, H).fill(0xe8eeff)
   flash.alpha = 0
   const drops = Array.from({ length: 90 }, () => ({ x: rnd(), y: rnd(), v: 0.8 + rnd() * 0.6 }))
+  const fireflyList = Array.from({ length: 14 }, () => ({
+    x: rnd(),
+    y: 185 + rnd() * 62,
+    phase: rnd() * Math.PI * 2,
+    vx: (rnd() - 0.5) * 0.015,
+    vy: 0.6 + rnd() * 0.8,
+    pulse: 1.5 + rnd() * 2,
+  }))
+  const leafList = Array.from({ length: 10 }, (_, i) => ({
+    x: rnd(),
+    y: rnd(),
+    phase: rnd() * Math.PI * 2,
+    vy: 0.06 + rnd() * 0.05,
+    color: [0x5a8a4c, 0x8a9a48, 0xc98a4a, 0xa8603a][i % 4],
+  }))
+  const birdList = Array.from({ length: 5 }, () => ({
+    x: rnd(),
+    y: 36 + rnd() * 72,
+    speed: 0.022 + rnd() * 0.012,
+    phase: rnd() * Math.PI * 2,
+  }))
   root.addChild(overlay, glow, flame, rain, snow, flash)
 
   let state: SceneState = { biome: Biome.Grass, mode: 'stroll', arrived: false }
@@ -422,9 +576,15 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   let offset = 0
   let speed = 0
   let t = 0
+  let animT = 0
   let drift = 0
   let rainDrawn = false
   let snowDrawn = false
+  let firefliesDrawn = false
+  let leavesDrawn = false
+  let birdsDrawn = false
+  let lastSkyLight = -1
+  let lastSkyPhase = -1
   let cheerUntil = 0
   let wasArrived = false
   let restSince = 0
@@ -434,6 +594,9 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   let mistAmt = 0
   let snowAmt = 0
   let stormAmt = 0
+  let fireflyAmt = 0
+  let leafAmt = 0
+  let birdAmt = 0
   let flashAmt = 0
   let lastStrike = Date.now()
 
@@ -448,7 +611,6 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     flame.x = glow.x = Math.min(traveler.c.x + 26, viewW - 20)
     flame.y = GROUND + 4
     glow.y = GROUND - 6
-    moon.x = viewW * 0.75
   }
   layout()
   app.renderer.on('resize', layout)
@@ -485,8 +647,15 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
 
     // Atmosphere: slow wall-clock sky, eased so weather and light never pop.
     const now = Date.now()
+    const phase = (((now % DAY_MS) + DAY_MS) % DAY_MS) / DAY_MS
     const light = daylight(now)
     const dark = 1 - light
+    const twilight = 1 - Math.abs(2 * light - 1)
+    if (Math.abs(light - lastSkyLight) > 0.004 || Math.abs(phase - lastSkyPhase) > 0.002) {
+      drawSky(skyStopsAt(now))
+      lastSkyLight = light
+      lastSkyPhase = phase
+    }
     const weather = weatherAt(now, state.biome)
     const ease2 = Math.min(1, dt * 0.3)
     cloud += ((weather === 'clear' ? 0.15 : weather === 'mist' ? 0.4 : 1) - cloud) * ease2
@@ -494,15 +663,84 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     snowAmt += ((weather === 'snow' ? 1 : 0) - snowAmt) * ease2
     stormAmt += ((weather === 'storm' ? 1 : 0) - stormAmt) * ease2
     mistAmt += ((weather === 'mist' ? 1 : 0) - mistAmt) * ease2
-    // Reduced motion freezes the drifting layers (clouds, rain, snow) where they are; weather still shows.
-    if (!state.reduced) drift += dt
+    // Reduced motion freezes the drifting layers (clouds, rain, snow, landmarks) where they are; weather still shows.
+    if (!state.reduced) {
+      drift += dt
+      animT += dt
+    }
+    for (const l of landmarks) {
+      if (l.g.alpha > 0.01) l.update?.(animT, dark, !!state.reduced)
+    }
+    const viewW = app.screen.width / root.scale.x
+    const arc = celestialArc(now, viewW)
     const night = Math.max(0, dark - 0.3) / 0.7
-    stars.alpha = moon.alpha = night * (1 - cloud * 0.85)
+    stars.alpha = night * (1 - cloud * 0.85)
+    sun.x = arc.sunX
+    sun.y = arc.sunY
+    sun.alpha = Math.min(1, arc.sunVis * 1.4) * (1 - cloud * 0.75) * (1 - rainAmt * 0.5)
+    sun.tint = mix(0xff9e5c, 0xfff4d4, Math.min(1, arc.sunVis * 1.3))
+    moon.x = arc.moonX
+    moon.y = arc.moonY
+    moon.alpha = night * Math.min(1, arc.moonVis * 1.4) * (1 - cloud * 0.85)
     clouds.alpha = cloud * 0.55
     clouds.x = -((offset * 0.04 + drift * 3) % W)
     mist.alpha = mistAmt * 0.35
-    overlay.tint = mix(0xff8a50, 0x0a1030, dark)
-    overlay.alpha = 0.55 * dark + 0.2 * (1 - Math.abs(2 * light - 1)) + 0.1 * cloud + 0.12 * rainAmt + 0.12 * stormAmt
+    overlay.tint = mix(phase < 0.5 ? 0xffb078 : 0xff8a50, 0x0a1030, dark)
+    overlay.alpha = 0.42 * dark + 0.08 * twilight + 0.08 * cloud + 0.1 * rainAmt + 0.1 * stormAmt
+    // Ambient biome particles: fireflies at night in Grass/Forest, falling leaves in Forest, distant birds in clear daylight.
+    const fireflyTarget = want === Biome.Grass || want === Biome.Forest ? night * (1 - rainAmt) * (1 - snowAmt) : 0
+    const leafTarget = want === Biome.Forest ? 1 - snowAmt : 0
+    const birdTarget = weather === 'clear' ? Math.max(0, (light - 0.35) / 0.65) : 0
+    fireflyAmt += (fireflyTarget - fireflyAmt) * ease2
+    leafAmt += (leafTarget - leafAmt) * ease2
+    birdAmt += (birdTarget - birdAmt) * ease2
+    if (state.reduced) {
+      fireflies.visible = leaves.visible = birds.visible = false
+      if (firefliesDrawn) { fireflies.clear(); firefliesDrawn = false }
+      if (leavesDrawn) { leaves.clear(); leavesDrawn = false }
+      if (birdsDrawn) { birds.clear(); birdsDrawn = false }
+    } else {
+      fireflies.visible = leaves.visible = birds.visible = true
+      if (fireflyAmt > 0.02) {
+        fireflies.clear()
+        for (const f of fireflyList) {
+          const x = (((f.x + drift * f.vx) % 1) + 1) % 1 * viewW
+          const y = f.y + Math.sin(drift * f.vy + f.phase) * 7
+          const a = fireflyAmt * (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(drift * f.pulse + f.phase)))
+          fireflies.circle(x, y, 4).fill({ color: 0xe8f080, alpha: 0.25 * a })
+          fireflies.rect(x - 0.75, y - 0.75, 1.5, 1.5).fill({ color: 0xe8f080, alpha: a })
+        }
+        firefliesDrawn = true
+      } else if (firefliesDrawn) {
+        fireflies.clear()
+        firefliesDrawn = false
+      }
+      if (leafAmt > 0.02) {
+        leaves.clear()
+        for (const l of leafList) {
+          const x = l.x * viewW + Math.sin(drift * 1.4 + l.phase) * 14
+          const y = ((l.y + drift * l.vy) % 1) * (GROUND + 6)
+          leaves.rect(x, y, 3, 2).fill({ color: l.color, alpha: 0.75 * leafAmt })
+        }
+        leavesDrawn = true
+      } else if (leavesDrawn) {
+        leaves.clear()
+        leavesDrawn = false
+      }
+      if (birdAmt > 0.02) {
+        birds.clear()
+        for (const b of birdList) {
+          const x = -20 + (((b.x + drift * b.speed) % 1) * (viewW + 40))
+          const wing = Math.sin(drift * 4.5 + b.phase) * 2
+          birds.moveTo(x - 3, b.y - wing).lineTo(x, b.y).lineTo(x + 3, b.y - wing)
+        }
+        birds.stroke({ width: 1, color: 0x2a2d45, alpha: 0.55 * birdAmt })
+        birdsDrawn = true
+      } else if (birdsDrawn) {
+        birds.clear()
+        birdsDrawn = false
+      }
+    }
     // Fire glows brighter as it gets darker; it flickers unless motion is reduced.
     const flick = state.reduced ? 1 : 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3)
     flame.visible = camp > 0.05

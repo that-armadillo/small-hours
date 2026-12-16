@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { atlas, regionIndexOf } from './atlas'
 import { regionFlavour } from './generate'
 import type { JournalEntry } from './journal'
-import { newSave, regionSeed } from './save'
+import { MINI_WORLD, drawMiniMap } from './mapRender'
+import { newSave, regionFor, regionSeed } from './save'
 
 const entry = (poiId: string, type: JournalEntry['type'], at: number): JournalEntry =>
   ({ poiId, name: poiId, type, biome: 1, at, creditedMs: 60_000, sessionId: `s-${poiId}` })
@@ -36,5 +37,28 @@ describe('region atlas', () => {
     const list = atlas(newSave(7))
     expect(list).toHaveLength(1)
     expect(list[0]).toMatchObject({ index: 0, current: true, reached: 0, keepsakes: [] })
+    expect(list[0].explored).toBeDefined()
+    expect(list[0].position).toBeDefined()
+  })
+
+  it('draws a deterministic miniature map for both current and past regions', () => {
+    const save = newSave(42)
+    const region = regionFor(save)
+    const calls: number[] = []
+    const ctx = {
+      fillStyle: '',
+      globalAlpha: 1,
+      fillRect: (x: number, y: number, w: number, h: number) => {
+        calls.push(x, y, w, h)
+      },
+    } as unknown as CanvasRenderingContext2D
+
+    drawMiniMap(ctx, region, { explored: save.explored, reachedIds: [region.pois[0].id], position: save.position })
+    expect(calls.length).toBeGreaterThan(0)
+    expect(MINI_WORLD).toBe(128)
+
+    calls.length = 0
+    drawMiniMap(ctx, region, { reachedIds: [region.pois[0].id] })
+    expect(calls.length).toBeGreaterThan(0)
   })
 })

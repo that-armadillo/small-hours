@@ -14,6 +14,8 @@ export interface SoundState {
   mode: Mode
   /** Open water close by: adds a creek. */
   nearWater?: boolean
+  /** Traveler has settled into camp after resting 60 s: fades in campfire crackle. */
+  camping?: boolean
 }
 export interface Soundscape {
   update(s: SoundState): void
@@ -43,13 +45,14 @@ export interface Mix {
   wind: number
   rain: number
   water: number
+  fire: number
   /** Expected chirp phrases per second. */
   birds: number
   crickets: number
 }
 
 /** What should be audible: pure, so each place and sky can be checked without a sound card. */
-export function mixFor(biome: Biome, nearWater: boolean, weather: Weather, light: number): Mix {
+export function mixFor(biome: Biome, nearWater: boolean, weather: Weather, light: number, camping = false): Mix {
   const a = AMBIENCE[biome] ?? AMBIENCE[Biome.Grass]
   const night = 1 - light
   const life = WEATHER_LIFE[weather]
@@ -58,9 +61,43 @@ export function mixFor(biome: Biome, nearWater: boolean, weather: Weather, light
     wind: a.gain * WEATHER_WIND[weather],
     rain: RAIN_GAIN[weather] ?? 0,
     water: nearWater ? 0.05 : 0,
+    fire: camping ? 0.045 : 0,
     birds: (BIRDS[biome] ?? 0) * light * light * life,
     crickets: 0.014 * (CRICKETS[biome] ?? 0) * Math.max(0, night - 0.5) * 2 * life,
   }
+}
+
+export interface FootstepProfile {
+  filterType: BiquadFilterType
+  freqMin: number
+  freqRange: number
+  q: number
+  gain: number
+  attack: number
+  decay: number
+  crisp?: { freq: number; q: number; gain: number; decay: number }
+}
+
+/** Footstep filter and envelope per biome and weather: dampened in rain/storm, crisp twigs/gravel in Forest/Hills. */
+export function footstepProfile(biome: Biome, weather: Weather): FootstepProfile {
+  const base: FootstepProfile =
+    biome === Biome.Forest
+      ? { filterType: 'bandpass', freqMin: 240, freqRange: 80, q: 1.0, gain: 0.15, attack: 0.01, decay: 0.085, crisp: { freq: 1800, q: 2.2, gain: 0.08, decay: 0.035 } }
+      : biome === Biome.Hills
+        ? { filterType: 'bandpass', freqMin: 650, freqRange: 300, q: 1.4, gain: 0.17, attack: 0.008, decay: 0.075, crisp: { freq: 2400, q: 1.6, gain: 0.09, decay: 0.045 } }
+        : { filterType: 'bandpass', freqMin: 320, freqRange: 120, q: 0.7, gain: 0.14, attack: 0.015, decay: 0.11 }
+  if (weather === 'rain' || weather === 'storm') {
+    return {
+      filterType: base.filterType,
+      freqMin: base.freqMin * 0.65,
+      freqRange: base.freqRange * 0.65,
+      q: base.q,
+      gain: base.gain * 0.72,
+      attack: base.attack,
+      decay: base.decay * 1.15,
+    }
+  }
+  return base
 }
 
 const audible = (s: SoundState) => s.volume.master > 0
@@ -220,24 +257,66 @@ export function createSoundscape(): Soundscape {
     cricket.connect(chop).connect(cricketGain).connect(amb)
     cricket.start()
     chopLfo.start()
-    return { c, noise, master, amb, stepBus, lowpass, swell, depth, wind, lfo, rainSrc, rainGain, creekSrc, creekGain, creekLfos, cricket, chopLfo, cricketGain }
+
+    // Campfire: warm low ember rumble, modulated gently, under the ambience bus.
+    const fireSrc = c.createBufferSource()
+    fireSrc.buffer = noise
+    fireSrc.loop = true
+    const fireLow = c.createBiquadFilter()
+    fireLow.type = 'lowpass'
+    fireLow.frequency.value = 260
+    fireLow.Q.value = 0.7
+    const fireFlicker = c.createGain()
+    fireFlicker.gain.value = 0.7
+    const fireLfo = c.createOscillator()
+    fireLfo.frequency.value = 3.7
+    const fireDepth = c.createGain()
+    fireDepth.gain.value = 0.25
+    fireLfo.connect(fireDepth).connect(fireFlicker.gain)
+    const fireGain = c.createGain()
+    fireGain.gain.value = 0
+    fireSrc.connect(fireLow).connect(fireFlicker).connect(fireGain).connect(amb)
+    fireSrc.start(0, 0.25)
+    fireLfo.start()
+    return {
+      c, noise, master, amb, stepBus, lowpass, swell, depth, wind, lfo,
+      rainSrc, rainGain, creekSrc, creekGain, creekLfos, cricket, chopLfo, cricketGain,
+      fireSrc, fireLfo, fireGain,
+    }
   }
 
   const footstep = () => {
     if (!rig || rig.c.state !== 'running') return
     const { c, noise, stepBus } = rig
+    const biome = state?.biome ?? Biome.Grass
+    const p = footstepProfile(biome, weatherAt(Date.now(), biome))
     const src = c.createBufferSource()
     src.buffer = noise
     const band = c.createBiquadFilter()
-    band.type = 'bandpass'
-    band.frequency.value = 220 + Math.random() * 80
+    band.type = p.filterType
+    band.frequency.value = p.freqMin + Math.random() * p.freqRange
+    band.Q.value = p.q
     const env = c.createGain()
     const t = c.currentTime
     env.gain.setValueAtTime(0.0001, t)
-    env.gain.exponentialRampToValueAtTime(0.18, t + 0.01)
-    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.09)
+    env.gain.exponentialRampToValueAtTime(p.gain, t + p.attack)
+    env.gain.exponentialRampToValueAtTime(0.0001, t + p.decay)
     src.connect(band).connect(env).connect(stepBus)
-    src.start(t, Math.random(), 0.12)
+    src.start(t, Math.random(), p.decay + 0.03)
+    if (p.crisp && Math.random() < 0.75) {
+      const crispSrc = c.createBufferSource()
+      crispSrc.buffer = noise
+      const crispBand = c.createBiquadFilter()
+      crispBand.type = 'bandpass'
+      crispBand.frequency.value = p.crisp.freq * (0.85 + Math.random() * 0.3)
+      crispBand.Q.value = p.crisp.q
+      const crispEnv = c.createGain()
+      crispEnv.gain.setValueAtTime(0.0001, t)
+      crispEnv.gain.exponentialRampToValueAtTime(p.crisp.gain, t + 0.005)
+      crispEnv.gain.exponentialRampToValueAtTime(0.0001, t + p.crisp.decay)
+      crispSrc.connect(crispBand).connect(crispEnv).connect(stepBus)
+      crispSrc.start(t, Math.random(), p.crisp.decay + 0.02)
+    }
   }
 
   /** A short phrase of two to four rising or falling notes. Hills birds are lower and slower. */
@@ -283,14 +362,36 @@ export function createSoundscape(): Soundscape {
     src.start(t, Math.random(), 4.6)
   }
 
+  const crackle = (offset: number) => {
+    if (!rig || rig.c.state !== 'running') return
+    const { c, noise, amb } = rig
+    const src = c.createBufferSource()
+    src.buffer = noise
+    const band = c.createBiquadFilter()
+    band.type = 'bandpass'
+    band.frequency.value = 2400 + Math.random() * 2200
+    band.Q.value = 3.5
+    const env = c.createGain()
+    const t = c.currentTime + offset
+    env.gain.setValueAtTime(0.0001, t)
+    env.gain.exponentialRampToValueAtTime(0.035, t + 0.004)
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.025)
+    src.connect(band).connect(env).connect(amb)
+    src.start(t, Math.random(), 0.03)
+  }
+
   let lastStrike = Date.now()
-  /** Once a second: birds by chance, and thunder for any strike that has just happened. */
+  /** Once a second: birds by chance, campfire crackles when camping, and thunder for any strike that has just happened. */
   const nature = () => {
     if (!rig || rig.c.state !== 'running' || !state || !audible(state)) return
     const now = Date.now()
     const weather = weatherAt(now, state.biome)
-    const mix = mixFor(state.biome, !!state.nearWater, weather, daylight(now))
+    const mix = mixFor(state.biome, !!state.nearWater, weather, daylight(now), !!state.camping)
     if (Math.random() < mix.birds) chirp(state.biome === Biome.Hills)
+    if (mix.fire > 0) {
+      const pops = 1 + Math.floor(Math.random() * 3)
+      for (let i = 0; i < pops; i++) crackle(Math.random() * 0.9)
+    }
     if (weather === 'storm') {
       const hit = [strikeAt(now), strikeAt(now - STRIKE_MS)].find((h) => h !== undefined && h <= now && h > lastStrike && now - h < STRIKE_MS)
       if (hit !== undefined) {
@@ -301,10 +402,10 @@ export function createSoundscape(): Soundscape {
   }
   const apply = () => {
     if (!rig || !state) return
-    const { c, master, amb, stepBus, lowpass, swell, depth, rainGain, creekGain, cricketGain } = rig
+    const { c, master, amb, stepBus, lowpass, swell, depth, rainGain, creekGain, cricketGain, fireGain } = rig
     const t = c.currentTime
     const now = Date.now()
-    const mix = mixFor(state.biome, !!state.nearWater, weatherAt(now, state.biome), daylight(now))
+    const mix = mixFor(state.biome, !!state.nearWater, weatherAt(now, state.biome), daylight(now), !!state.camping)
     master.gain.setTargetAtTime(state.volume.master, t, 0.6)
     amb.gain.setTargetAtTime(state.volume.ambience, t, 0.3)
     stepBus.gain.setTargetAtTime(state.volume.footsteps, t, 0.3)
@@ -314,6 +415,7 @@ export function createSoundscape(): Soundscape {
     rainGain.gain.setTargetAtTime(mix.rain, t, 2)
     creekGain.gain.setTargetAtTime(mix.water, t, 1.5)
     cricketGain.gain.setTargetAtTime(mix.crickets, t, 2)
+    fireGain.gain.setTargetAtTime(mix.fire, t, 2.5)
   }
 
   const syncSteps = () => {
@@ -403,6 +505,8 @@ export function createSoundscape(): Soundscape {
         for (const o of rig?.creekLfos ?? []) o.stop()
         rig?.cricket.stop()
         rig?.chopLfo.stop()
+        rig?.fireSrc.stop()
+        rig?.fireLfo.stop()
         rig?.master.disconnect()
       } catch {
         // Already stopped.

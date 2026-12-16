@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AMBIENCE, createSoundscape, mixFor } from './audio'
+import { AMBIENCE, createSoundscape, footstepProfile, mixFor } from './audio'
 import { Biome } from './generate'
 
 describe('soundscape', () => {
@@ -35,5 +35,29 @@ describe('soundscape', () => {
     expect(mixFor(Biome.Grass, false, 'clear', 1).rain).toBe(0)
     expect(mixFor(Biome.Grass, false, 'rain', 1).rain).toBeGreaterThan(0)
     expect(mixFor(Biome.Grass, false, 'storm', 1).rain).toBeGreaterThan(mixFor(Biome.Grass, false, 'rain', 1).rain)
+  })
+
+  it('fades in campfire ambience only when camping', () => {
+    expect(mixFor(Biome.Grass, false, 'clear', 0, false).fire).toBe(0)
+    expect(mixFor(Biome.Grass, false, 'clear', 0, true).fire).toBeGreaterThan(0)
+  })
+
+  it('varies footsteps by biome and dampens them in rain/storm', () => {
+    const grass = footstepProfile(Biome.Grass, 'clear')
+    const forest = footstepProfile(Biome.Forest, 'clear')
+    const hills = footstepProfile(Biome.Hills, 'clear')
+    expect(forest.crisp).toBeDefined()
+    expect(hills.crisp).toBeDefined()
+    expect(grass.crisp).toBeUndefined()
+    expect(hills.freqMin).toBeGreaterThan(grass.freqMin)
+
+    const rainyHills = footstepProfile(Biome.Hills, 'rain')
+    expect(rainyHills.freqMin).toBeLessThan(hills.freqMin)
+    expect(rainyHills.gain).toBeLessThan(hills.gain)
+    expect(rainyHills.crisp).toBeUndefined()
+
+    const stormyForest = footstepProfile(Biome.Forest, 'storm')
+    expect(stormyForest.freqMin).toBeLessThan(forest.freqMin)
+    expect(stormyForest.crisp).toBeUndefined()
   })
 })

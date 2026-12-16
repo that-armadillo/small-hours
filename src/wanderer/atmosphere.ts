@@ -4,6 +4,7 @@ import { Biome, mulberry32 } from './generate'
 // pauses, rewards or punishes anything, and a reload doesn't jump the time of day.
 export const DAY_MS = 20 * 60_000
 export const WEATHER_MS = 7 * 60_000
+export const CAMP_AFTER_MS = 60_000
 
 export type Weather = 'clear' | 'cloudy' | 'mist' | 'rain' | 'snow' | 'storm'
 

@@ -3,6 +3,8 @@ import { Biome, type Point, type Region, SIZE, hash, tileIndex } from './generat
 // Canvas drawing for the map. shortcut: art is drawn in code; swap in illustrations in Phase 3.
 export const TILE = 16 // canvas pixels per tile
 export const WORLD = SIZE * TILE
+export const MINI_TILE = 2
+export const MINI_WORLD = SIZE * MINI_TILE
 
 const SHADES: Record<Biome, [string, string, string]> = {
   [Biome.Water]: ['#2f5a78', '#33607f', '#2b536f'],
@@ -139,4 +141,67 @@ export function drawOverlay(
   ctx.fillRect(x + 6, y + 5, 6, 10)
   ctx.fillStyle = '#f3ece0'
   ctx.fillRect(x + 6, y + 1, 6, 4)
+}
+
+export interface MiniMapOptions {
+  explored?: string
+  reachedIds?: Iterable<string>
+  position?: Point
+}
+
+/** Deterministic miniature map for a region card in the Atlas. */
+export function drawMiniMap(ctx: CanvasRenderingContext2D, region: Region, opts?: MiniMapOptions) {
+  const explored = opts?.explored
+  const seen = (x: number, y: number) => !explored || explored[tileIndex(x, y)] === '1'
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const px = x * MINI_TILE
+      const py = y * MINI_TILE
+      if (!seen(x, y)) {
+        ctx.fillStyle = FOG[0]
+        ctx.fillRect(px, py, MINI_TILE, MINI_TILE)
+        continue
+      }
+      const biome = region.tiles[tileIndex(x, y)] as Biome
+      const n = hash(region.seed + 3, x, y)
+      ctx.fillStyle = SHADES[biome][Math.floor(n * 3)]
+      ctx.fillRect(px, py, MINI_TILE, MINI_TILE)
+      if (biome === Biome.Forest && n < 0.45) {
+        ctx.fillStyle = '#2b4d2c'
+        ctx.fillRect(px, py, 1, 1)
+      } else if (biome === Biome.Hills && n < 0.25) {
+        ctx.fillStyle = '#e8e2d6'
+        ctx.fillRect(px, py, 1, 1)
+      } else if (biome === Biome.Water && n < 0.2) {
+        ctx.fillStyle = '#4a7b9b'
+        ctx.fillRect(px, py, 1, 1)
+      }
+    }
+  }
+
+  const reached = new Set(opts?.reachedIds ?? [])
+  for (const poi of region.pois) {
+    const px = poi.x * MINI_TILE
+    const py = poi.y * MINI_TILE
+    if (reached.has(poi.id)) {
+      ctx.fillStyle = '#1a1930'
+      ctx.fillRect(px - 1, py - 1, 4, 4)
+      ctx.fillStyle = '#f2b880'
+      ctx.fillRect(px, py, 2, 2)
+    } else if (seen(poi.x, poi.y)) {
+      ctx.globalAlpha = 0.65
+      ctx.fillStyle = '#b7aec4'
+      ctx.fillRect(px, py, 2, 2)
+      ctx.globalAlpha = 1
+    }
+  }
+
+  if (opts?.position) {
+    const px = opts.position.x * MINI_TILE
+    const py = opts.position.y * MINI_TILE
+    ctx.fillStyle = '#1a1930'
+    ctx.fillRect(px - 1, py - 1, 4, 4)
+    ctx.fillStyle = '#f3ece0'
+    ctx.fillRect(px, py, 2, 2)
+  }
 }
