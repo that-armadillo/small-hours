@@ -21,3 +21,9 @@ describe('recap dismissal', () => {
     expect('recapDismissed' in normalizePrefs({ recapDismissed: 'last week' })).toBe(false)
   })
 })
+
+describe('backup times', () => {
+  it('keeps good ones and drops anything else', () => {
+    expect(normalizePrefs({ lastExportAt: 5, backupDismissedAt: 'x' })).toEqual({ ...DEFAULT_PREFS, lastExportAt: 5 })
+  })
+})

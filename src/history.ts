@@ -35,6 +35,23 @@ export function byDay(sessions: CompletedSession[]): { start: number; sessions: 
   return [...groups].map(([start, list]) => ({ start, sessions: list }))
 }
 
+/** The longest session that can be logged by hand: a day. */
+export const MAX_LOGGED_MIN = 24 * 60
+
+/** Sessions of one activity (`null` is any, `undefined` is none) whose note or activity name contains every word of `text`. */
+export function filterSessions(
+  sessions: CompletedSession[],
+  { categoryId, text }: { categoryId: string | undefined | null; text: string },
+  categoryName: (id?: string) => string,
+): CompletedSession[] {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean)
+  return sessions.filter((s) => {
+    if (categoryId !== null && s.categoryId !== categoryId) return false
+    const hay = `${categoryName(s.categoryId)} ${s.description ?? ''}`.toLowerCase()
+    return words.every((w) => hay.includes(w))
+  })
+}
+
 /** "Today", "Yesterday", or a short date such as "Mon, Nov 16". */
 export function dayLabel(start: number, now: number): string {
   const today = dayStart(now)

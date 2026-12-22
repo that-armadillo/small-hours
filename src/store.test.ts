@@ -166,3 +166,48 @@ describe('resetAll', () => {
     expect(prefs.volume).toEqual({ master: 0.4, ambience: 0.5, footsteps: 0.6 })
   })
 })
+
+describe('logSession', () => {
+  beforeEach(() => useStore.getState().resetAll())
+  const MIN = 60_000
+
+  it('adds a session in time order and leaves worlds alone', () => {
+    const { logSession } = useStore.getState()
+    const worldSaves = useStore.getState().worldSaves
+    const now = Date.now()
+    logSession({ endedAt: now - 10 * MIN, creditedMs: 20 * MIN, categoryId: 'reading' })
+    logSession({ endedAt: now - 60 * MIN, creditedMs: 5 * MIN })
+    const { sessions } = useStore.getState()
+    expect(sessions.map((s) => s.creditedMs / MIN)).toEqual([5, 20])
+    expect(sessions[1]).toMatchObject({ worldId: '', startedAt: now - 30 * MIN, categoryId: 'reading' })
+    expect(useStore.getState().worldSaves).toBe(worldSaves)
+  })
+
+  it('never ends in the future, and refuses an unusable time or length', () => {
+    const { logSession } = useStore.getState()
+    logSession({ endedAt: Date.now() + 1e9, creditedMs: MIN })
+    logSession({ endedAt: NaN, creditedMs: MIN })
+    logSession({ endedAt: Date.now(), creditedMs: 0 })
+    const { sessions } = useStore.getState()
+    expect(sessions).toHaveLength(1)
+    expect(sessions[0].endedAt).toBeLessThanOrEqual(Date.now())
+  })
+
+  it('can be lengthened later, unlike a timed session', () => {
+    const { logSession, updateSession } = useStore.getState()
+    logSession({ endedAt: Date.now(), creditedMs: 10 * MIN })
+    updateSession(useStore.getState().sessions[0].id, { creditedMs: 45 * MIN })
+    expect(useStore.getState().sessions[0].creditedMs).toBe(45 * MIN)
+  })
+})
+
+describe('syncing from another tab', () => {
+  it('drops a session the other tab has finished', () => {
+    useStore.getState().resetAll()
+    useStore.getState().startSession({ worldId: 'none' })
+    const current = useStore.getState()
+    expect(current.active).toBeDefined()
+    const { active: _, ...stored } = current
+    expect(useStore.persist.getOptions().merge!(JSON.parse(JSON.stringify(stored)), current).active).toBeUndefined()
+  })
+})

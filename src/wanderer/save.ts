@@ -10,6 +10,8 @@ export interface WandererSave {
   explored: string
   /** POI id the traveler is heading for. */
   destination?: string
+  /** POI id to walk on to after the destination. Only meaningful with a destination; absent when nothing is queued. */
+  next?: string
   /** Credited time not yet spent on a step (remainder, or banked while idle). */
   carryMs?: number
   /** Last session applied, so a session is never credited twice. */

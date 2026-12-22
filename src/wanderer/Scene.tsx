@@ -10,7 +10,7 @@ import { SOUND_ON } from '../prefs'
 import { type Soundscape, chime, createSoundscape } from './audio'
 import { CAMP_AFTER_MS } from './atmosphere'
 import { paletteFor } from './cosmetics'
-import { Biome } from './generate'
+import { Biome, type PointOfInterest } from './generate'
 import { tale } from './lore'
 import { previewJourney, rumour } from './travel'
 
@@ -51,7 +51,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
   }
 
   const volume = useStore((s) => s.prefs.volume)
-  const arrivalAlert = useStore((s) => s.prefs.arrivalAlert)
+  const alerts = useStore((s) => s.prefs.arrivalAlert)
   const soundscape = useRef<Soundscape>(undefined)
   useEffect(() => {
     const s = (soundscape.current = createSoundscape())
@@ -72,35 +72,45 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
   useEffect(() => {
     soundscape.current?.update({ volume, biome: state.biome, mode: state.mode, nearWater: !!journey?.nearWater, camping })
   }, [volume, state.biome, state.mode, journey?.nearWater, camping]) // eslint-disable-line react-hooks/exhaustive-deps
-  const wasArrived = useRef(state.arrived)
+  // Counted, not read from `arrived`: with a stop queued the traveler sets off again, which a throttled tab could miss.
+  const arrivals = journey?.arrivals ?? 0
+  const seenArrivals = useRef(arrivals)
   // The arrival card shows when the traveler gets there during this session, then gives the scene back.
-  const [arrivalCard, setArrivalCard] = useState(false)
+  const [arrivalCard, setArrivalCard] = useState<PointOfInterest>()
   useEffect(() => {
-    if (state.arrived && !wasArrived.current) {
+    const place = journey?.reached
+    if (arrivals > seenArrivals.current && place && save) {
       // An opted-in "Until I arrive" alert chimes even with the scene's sound off; otherwise the scene's own chime plays.
-      if (arrivalAlert && session.untilArrival) {
+      // It is for the place the session was started for, not for a stop queued after it.
+      if (alerts && session.untilArrival && seenArrivals.current === 0) {
         chime(volume.master || SOUND_ON)
-        const place = journey?.destination
-        if (place && save) notifyIfHidden(`You reached ${place.name}`, tale(place.type, place.id, regionFor(save).character), session.id)
+        const first = regionFor(save).pois.find((p) => p.id === save.destination) ?? place
+        notifyIfHidden(`You reached ${first.name}`, tale(first.type, first.id, regionFor(save).character), session.id)
       } else soundscape.current?.arrive()
-      setArrivalCard(true)
+      setArrivalCard(place)
     }
-    wasArrived.current = state.arrived
-  }, [state.arrived]) // eslint-disable-line react-hooks/exhaustive-deps
+    seenArrivals.current = arrivals
+  }, [arrivals]) // eslint-disable-line react-hooks/exhaustive-deps
   // Its own effect, so a re-run (StrictMode, a re-render) re-arms the timer instead of leaving the card up.
   useEffect(() => {
     if (!arrivalCard) return
-    const id = setTimeout(() => setArrivalCard(false), ARRIVAL_CARD_MS)
+    const id = setTimeout(() => setArrivalCard(undefined), ARRIVAL_CARD_MS)
     return () => clearTimeout(id)
   }, [arrivalCard])
 
   // One soft bell when the planned time is up. Not on a reload of a session that was already past it.
+  // With alerts on, a chosen length chimes and notifies like an arrival does; "Until I arrive" has its own alert above.
   const planReached = session.plannedMs !== undefined && elapsedMs >= session.plannedMs
   const wasReached = useRef(planReached)
   useEffect(() => {
-    if (planReached && !wasReached.current) soundscape.current?.bell()
+    if (planReached && !wasReached.current) {
+      if (alerts && !session.untilArrival) {
+        chime(volume.master || SOUND_ON)
+        notifyIfHidden(`Your ${duration(session.plannedMs ?? 0)} is up`, 'Keep going as long as you like, or end the session when you are ready.', session.id)
+      } else soundscape.current?.bell()
+    }
     wasReached.current = planReached
-  }, [planReached])
+  }, [planReached]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<Scene>(undefined)
@@ -139,22 +149,21 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
   const toGo = `${duration(toGoMs)} of walking to go` + (sessionLeftMs !== undefined && toGoMs > sessionLeftMs ? ', more than this session' : '')
   const name = journey?.destination?.known ? journey.destination.name : journey?.destination ? rumour(journey.destination.biome) : 'somewhere unexplored'
 
-  const place = journey?.destination
   return (
     <>
       <div className="scene" data-biome={BIOME_NAMES[state.biome]} aria-hidden="true" ref={host} />
-      {arrivalCard && place && save && (
+      {arrivalCard && save && (
         <div className="arrival-card" role="status">
           <span className="eyebrow">You reached</span>
-          <strong>{place.name}</strong>
-          <span className="muted">{tale(place.type, place.id, regionFor(save).character)}</span>
+          <strong>{arrivalCard.name}</strong>
+          <span className="muted">{tale(arrivalCard.type, arrivalCard.id, regionFor(save).character)}</span>
         </div>
       )}
       {!immersive && (journey?.destination || hud) && (
         <div className="hud">
           {journey?.destination && (
             <>
-              <p className="hud-note" aria-live={arrivalCard ? undefined : 'polite'}>{journey.arrived ? `You reached ${name}.` : `Heading for ${name}`}</p>
+              <p className="hud-note" aria-live={arrivalCard ? undefined : 'polite'}>{journey.arrived ? `You reached ${name}.` : `Heading for ${name}`}{journey.next && (journey.arrived ? ` Next: ${journey.next}.` : `, then ${journey.next}`)}</p>
               {!journey.arrived && (
                 <>
                   <Bar label="Trip" value={progress} max={1} valueText={toGo} />

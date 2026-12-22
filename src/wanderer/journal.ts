@@ -22,13 +22,13 @@ export function isEntry(v: unknown): v is JournalEntry {
   )
 }
 
-/** Adds an arrival unless the place or the session is already recorded, so re-finishing never duplicates. */
+/** Adds an arrival unless the place is already recorded. One session may reach several places; `travel` guards against a repeated session. */
 export function recordArrival(
   journal: JournalEntry[] = [],
   poi: PointOfInterest,
   session: { id: string; creditedMs: number; endedAt?: number },
 ): JournalEntry[] {
-  if (journal.some((e) => e.poiId === poi.id || e.sessionId === session.id)) return journal
+  if (journal.some((e) => e.poiId === poi.id)) return journal
   const entry: JournalEntry = {
     poiId: poi.id, name: poi.name, type: poi.type, biome: poi.biome,
     at: session.endedAt ?? 0, creditedMs: session.creditedMs, sessionId: session.id,
@@ -36,4 +36,5 @@ export function recordArrival(
   return [...journal, entry]
 }
 
-export const newestFirst = (journal: JournalEntry[] = []) => [...journal].sort((a, b) => b.at - a.at)
+/** Two arrivals from one session share a time, so the later written comes first. */
+export const newestFirst = (journal: JournalEntry[] = []) => [...journal].reverse().sort((a, b) => b.at - a.at)

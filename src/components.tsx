@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { CompletedSession } from './session/engine'
-import { useStore } from './store'
+import { type ActivityCategory, useStore } from './store'
 
 /** Labelled progress bar. The fill eases between updates, so it moves smoothly instead of ticking. */
 export function Bar({ label, value, max, valueText }: { label: string; value: number; max: number; valueText?: string }) {
@@ -66,6 +66,20 @@ export function SessionList({ sessions, when = 'date', onEdit }: { sessions: Com
         </li>
       ))}
     </ul>
+  )
+}
+
+/** Radio chips for an activity, "None" first. */
+export function ActivityChips({ name, categories, value, onChange }: { name: string; categories: ActivityCategory[]; value?: string; onChange: (id?: string) => void }) {
+  return (
+    <div className="chips">
+      {[{ id: undefined, name: 'None' }, ...categories].map((c) => (
+        <label key={c.id ?? 'none'} className="chip">
+          <input type="radio" name={name} checked={value === c.id} onChange={() => onChange(c.id)} />
+          {c.name}
+        </label>
+      ))}
+    </div>
   )
 }
 

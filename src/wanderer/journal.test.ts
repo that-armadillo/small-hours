@@ -37,13 +37,13 @@ describe('journal', () => {
     expect(travel(once, session('a', away)).save.journal).toHaveLength(1)
   })
 
-  it('records a place once and a session once, even if lastSessionId has moved on', () => {
+  it('records a place once, and nothing from a repeated session even if lastSessionId has moved on', () => {
     const { save, poi } = setup()
     const j = recordArrival([], poi, { id: 'a', creditedMs: 1 })
     expect(recordArrival(j, poi, { id: 'b', creditedMs: 1 })).toBe(j)
     const other = setup().region.pois.find((p) => p.id !== poi.id)!
-    expect(recordArrival(j, other, { id: 'a', creditedMs: 1 })).toBe(j)
-    expect(save.journal).toBeUndefined()
+    const again = travel({ ...save, destination: other.id, journal: j, lastSessionId: 'z' }, session('a', 500)).save
+    expect(again.journal).toBe(j)
   })
 
   it('lists newest first', () => {

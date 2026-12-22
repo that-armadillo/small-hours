@@ -1,14 +1,23 @@
 import { SessionList, dateText, duration, totalMs, useCategoryName } from '../components'
-import { byDay, dayLabel, lastDays } from '../history'
+import { byDay, dayLabel, filterSessions, lastDays } from '../history'
 import { useState } from 'react'
 import type { CompletedSession } from '../session/engine'
 import { useStore } from '../store'
 import { EditSession } from './EditSession'
+import { LogSession } from './LogSession'
+
+/** Days listed at first, and added by each "Show more". */
+const DAYS_STEP = 14
+const ANY = '*'
 
 export function History() {
   const sessions = useStore((s) => s.sessions)
   const categoryName = useCategoryName()
   const [editing, setEditing] = useState<CompletedSession>()
+  const [logging, setLogging] = useState(false)
+  const [activity, setActivity] = useState(ANY)
+  const [text, setText] = useState('')
+  const [shown, setShown] = useState(DAYS_STEP)
   const now = Date.now()
   // Calendar days, the same as the chart below, so the two always agree.
   const since = (days: number) => lastDays(sessions, now, days).reduce((t, d) => t + d.ms, 0)
@@ -18,11 +27,21 @@ export function History() {
   const rows = [...byCategory].sort((a, b) => b[1] - a[1])
   const max = Math.max(1, rows[0]?.[1] ?? 0)
 
+  // Falls back to every activity if the chosen one has no sessions left. '' stands for "No activity".
+  const chosen = rows.some(([id]) => (id ?? '') === activity) ? activity : ANY
+  const filtering = chosen !== ANY || text.trim() !== ''
+  const found = filterSessions(sessions, { categoryId: chosen === ANY ? null : chosen || undefined, text }, categoryName)
+  const days = byDay(found)
+  const logButton = <button onClick={() => setLogging(true)}>Log a session</button>
+  const logDialog = logging && <LogSession onClose={() => setLogging(false)} />
+
   if (!sessions.length) {
     return (
       <section>
         <h2 className="eyebrow">Your time</h2>
         <p className="muted">No sessions yet. Finish one and your time will add up here.</p>
+        {logButton}
+        {logDialog}
       </section>
     )
   }
@@ -60,9 +79,22 @@ export function History() {
       )}
 
       <section>
-        <h2 className="eyebrow">Sessions</h2>
+        <div className="section-head history-head">
+          <h2 className="eyebrow">Sessions</h2>
+          {logButton}
+        </div>
+        <div className="history-filter">
+          <select aria-label="Activity" value={chosen} onChange={(e) => (setActivity(e.target.value), setShown(DAYS_STEP))}>
+            <option value={ANY}>All activities</option>
+            {rows.map(([id]) => <option key={id ?? ''} value={id ?? ''}>{categoryName(id)}</option>)}
+          </select>
+          <input type="search" aria-label="Search notes" placeholder="Search notes…" value={text} onChange={(e) => (setText(e.target.value), setShown(DAYS_STEP))} />
+        </div>
+        <p className="muted small history-found" role="status">
+          {filtering && (found.length ? `${found.length} ${found.length === 1 ? 'session' : 'sessions'} · ${duration(totalMs(found))}` : 'No sessions match.')}
+        </p>
         <div className="days">
-          {byDay(sessions).map((d) => (
+          {days.slice(0, shown).map((d) => (
             <div key={d.start} className="day">
               <h3 className="day-head">
                 <span>{dayLabel(d.start, now)}</span>
@@ -72,7 +104,13 @@ export function History() {
             </div>
           ))}
         </div>
+        {days.length > shown && (
+          <div className="actions">
+            <button onClick={() => setShown(shown + DAYS_STEP)}>Show more</button>
+          </div>
+        )}
       </section>
+      {logDialog}
       {editing && <EditSession key={editing.id} session={editing} onClose={() => setEditing(undefined)} />}
     </>
   )

@@ -1,5 +1,6 @@
-import { dateText, duration } from '../components'
+import { dateText, duration, useCategoryName } from '../components'
 import { routeHash } from '../route'
+import type { CompletedSession } from '../session/engine'
 import { useStore } from '../store'
 import { newestFirst } from './journal'
 import { tale, wayside } from './lore'
@@ -13,8 +14,14 @@ const WORLD_ID = 'wanderer'
 /** The character of the region a journal entry was written in, from its id prefix; no terrain is built. */
 const characterOf = (save: WandererSave, poiId: string) => regionFlavour(regionSeed(save.seed, regionIndexOf(poiId))).character.noun
 
+/** What the person was doing on the session that got there. Read from history, so later edits show and a removed session says nothing. */
+export const whileDoing = (session: CompletedSession | undefined, categoryName: (id?: string) => string) =>
+  [session?.categoryId && categoryName(session.categoryId), session?.description].filter(Boolean).join(' · ')
+
 export function WandererJournal() {
   const raw = useStore((s) => s.worldSaves[WORLD_ID])
+  const sessions = useStore((s) => s.sessions)
+  const categoryName = useCategoryName()
   if (raw !== undefined && !isSave(raw)) return <p className="muted">This world's save couldn't be read.</p>
   const entries = newestFirst(isSave(raw) ? raw.journal : undefined)
   if (!isSave(raw)) return <p className="muted">Nothing written yet. Each place you reach will be noted here.</p>
@@ -36,11 +43,13 @@ export function WandererJournal() {
           <ul className="sessions">
             {entries.map((e) => {
               const happening = wayside(e.sessionId, e.poiId)
+              const during = whileDoing(sessions.find((x) => x.id === e.sessionId), categoryName)
               return (
               <li key={e.poiId}>
                 <span>
                   <strong>{e.name}</strong>
                   <span className="muted small tale">{tale(e.type, e.poiId, characterOf(raw, e.poiId))}</span>
+                  {during && <span className="small tale">Meanwhile: {during}</span>}
                   {happening && <span className="small wayside">On the way: {happening}</span>}
                 </span>
                 <span className="muted">

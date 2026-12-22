@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { CompletedSession } from '../session/engine'
 import { distances, tileIndex } from './generate'
+import { newestFirst } from './journal'
 import { MS_PER_TILE, newSave, regionFor } from './save'
-import { canStart, destinationName, previewJourney, routeFrom, rumour, timeToDestination, travel, weekRecap } from './travel'
+import { canStart, destinationName, moveOn, nextDestinationName, previewJourney, routeFrom, rumour, setDestination, setNext, timeToDestination, travel, weekRecap } from './travel'
 
 const session = (id: string, steps: number, extraMs = 0): CompletedSession => ({
   id, worldId: 'wanderer', startedAt: 0, endedAt: 0, creditedMs: steps * MS_PER_TILE + extraMs,
@@ -154,5 +155,59 @@ describe('weekly recap lines', () => {
   })
   it('says nothing for an unreadable save and no walking', () => {
     expect(weekRecap('broken', week, [session(10_000)])).toEqual([])
+  })
+})
+
+describe('a queued next stop', () => {
+  const queued = () => {
+    const { save, poi, away } = setup()
+    const region = regionFor(save)
+    const dist = distances(region, poi)
+    const next = region.pois.find((p) => p.id !== poi.id && dist[tileIndex(p.x, p.y)] > 3)!
+    return { save: setNext(save, next.id), poi, away, next, onward: dist[tileIndex(next.x, next.y)] }
+  }
+
+  it('walks on after arriving, spending the spare time', () => {
+    const { save, poi, away, next, onward } = queued()
+    const { save: out, events } = travel(save, session('a', away + 2, 30_000))
+    expect(out).toMatchObject({ destination: next.id, next: undefined, carryMs: 30_000 })
+    expect(distances(regionFor(save), next)[tileIndex(out.position.x, out.position.y)]).toBe(onward - 2)
+    expect(out.journal?.map((e) => e.poiId)).toEqual([poi.id])
+    expect(events[0]).toBe(`Your traveler walked ${away + 2} tiles.`)
+    expect(canStart(out)).toBe(true)
+  })
+
+  it('can reach both in one session, journals both once, and banks the rest', () => {
+    const { save, poi, away, next, onward } = queued()
+    const out = travel(save, session('a', away + onward + 3)).save
+    expect(out).toMatchObject({ position: { x: next.x, y: next.y }, destination: undefined, next: undefined, carryMs: 3 * MS_PER_TILE })
+    expect(out.journal?.map((e) => e.poiId)).toEqual([poi.id, next.id])
+    expect(newestFirst(out.journal).map((e) => e.poiId)).toEqual([next.id, poi.id])
+    expect(travel({ ...out, lastSessionId: 'z' }, session('a', 1)).save.journal).toHaveLength(2)
+  })
+
+  it('leaves the queue alone while the first stop is still ahead', () => {
+    const { save, poi, next } = queued()
+    expect(travel(save, session('a', 1)).save).toMatchObject({ destination: poi.id, next: next.id })
+  })
+
+  it('previews standing at the first stop, then the walk onward', () => {
+    const { save, poi, away, next, onward } = queued()
+    expect(previewJourney(save, 2 * MS_PER_TILE)).toMatchObject({ arrivals: 0, arrived: false, destination: { id: poi.id }, next: rumour(next.biome) })
+    expect(previewJourney(save, away * MS_PER_TILE)).toMatchObject({ arrivals: 1, arrived: true, destination: { id: poi.id }, reached: { id: poi.id } })
+    const on = previewJourney(save, (away + 1) * MS_PER_TILE)
+    expect(on).toMatchObject({ arrivals: 1, arrived: false, destination: { id: next.id }, stepsTaken: 1, totalSteps: onward })
+    expect(on.next).toBeUndefined()
+    expect(previewJourney(save, (away + onward) * MS_PER_TILE)).toMatchObject({ arrivals: 2, arrived: true, destination: { id: next.id } })
+  })
+
+  it('edits the queue sensibly', () => {
+    const { save, poi, next } = queued()
+    expect(nextDestinationName(save)).toBe(rumour(next.biome))
+    expect(setDestination(save, undefined)).toMatchObject({ destination: next.id, next: undefined })
+    expect(setDestination(save, next.id)).toMatchObject({ destination: next.id, next: undefined })
+    expect(setNext(save, poi.id)).toBe(save)
+    expect(setNext(save, undefined).next).toBeUndefined()
+    expect(moveOn({ ...save, explored: '1'.repeat(save.explored.length) }).next).toBeUndefined()
   })
 })

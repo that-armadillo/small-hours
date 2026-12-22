@@ -1,8 +1,9 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
-import { AddCategory } from '../components'
+import { AddCategory, dateText } from '../components'
 import { askToNotify, notifyPermission } from '../notify'
 import { PRESETS } from '../prefs'
-import { exportFilename, exportSave, parseSave, type SaveData } from '../saveFile'
+import { downloadSave } from '../downloadSave'
+import { parseSave, type SaveData } from '../saveFile'
 import { useStore } from '../store'
 
 const HOLD_MS = 3000
@@ -198,7 +199,7 @@ export function Settings() {
   )
 }
 
-/** Opt-in chime plus a system notification (when the tab is hidden) for "Until I arrive" sessions. */
+/** Opt-in chime plus a system notification (when the tab is hidden) for a session's planned time or arrival. */
 function ArrivalAlert() {
   const on = useStore((s) => s.prefs.arrivalAlert)
   const setPrefs = useStore((s) => s.setPrefs)
@@ -211,10 +212,10 @@ function ArrivalAlert() {
   return (
     <>
       <label>
-        <input type="checkbox" checked={on} onChange={(e) => void toggle(e.target.checked)} /> Chime when I arrive
+        <input type="checkbox" checked={on} onChange={(e) => void toggle(e.target.checked)} /> Chime when my time is up
       </label>
       <p className="muted small">
-        For "Until I arrive" sessions, even with the volume off.{' '}
+        When a session reaches its planned length, or gets there with "Until I arrive". Even with the volume off.{' '}
         {!on ? 'Also sends a notification if Small Hours is in the background.'
           : permission === 'granted' ? 'A notification comes too if Small Hours is in the background.'
           : permission === 'denied' ? 'Notifications are blocked for this site, so only the chime plays.'
@@ -312,15 +313,7 @@ function SaveFile() {
   const [pending, setPending] = useState<SaveData>()
   const [error, setError] = useState<string>()
   const input = useRef<HTMLInputElement>(null)
-
-  const download = () => {
-    const now = Date.now()
-    const { categories, sessions, worldSaves, prefs } = useStore.getState()
-    const url = URL.createObjectURL(new Blob([exportSave({ categories, sessions, worldSaves, prefs }, now)], { type: 'application/json' }))
-    const a = Object.assign(document.createElement('a'), { href: url, download: exportFilename(now) })
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
+  const lastExportAt = useStore((s) => s.prefs.lastExportAt)
 
   const choose = async (file?: File) => {
     if (!file) return
@@ -337,8 +330,9 @@ function SaveFile() {
   return (
     <>
       <p className="muted small">Keep a copy of your sessions, categories and maps, or move them to another device. A session in progress isn't included.</p>
+      <p className="muted small">{lastExportAt ? `Last exported ${dateText(lastExportAt, { month: 'short', day: 'numeric', year: 'numeric' })}.` : 'Never exported from this browser.'}</p>
       <div className="actions">
-        <button onClick={download}>Export save</button>
+        <button onClick={downloadSave}>Export save</button>
         <button onClick={() => input.current?.click()}>Import save…</button>
         <input ref={input} type="file" accept="application/json,.json" hidden onChange={(e) => { choose(e.target.files?.[0]); e.target.value = '' }} />
       </div>
