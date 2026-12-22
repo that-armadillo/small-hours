@@ -210,7 +210,8 @@ ul.chips .chip { cursor: default; }
 .is-dragging .grip { cursor: grabbing; color: var(--accent); }
 .category-list input { width: min(320px, 70vw); }
 
-/* Active session: placeholder scene until a World renders here. */
+/* Active session: placeholder scene until a World renders here.
+   Nothing over the scene uses backdrop-filter: the canvas changes every frame, so each blur would be redone every frame. */
 .session { position: fixed; inset: 0; display: grid; place-items: center; overflow: hidden; }
 .scene {
   position: absolute; inset: 0;
@@ -236,7 +237,7 @@ ul.chips .chip { cursor: default; }
 }
 .hud {
   position: absolute; top: 1rem; left: 1rem; width: min(260px, calc(100vw - 2rem)); display: flex; flex-direction: column; gap: 0.45rem;
-  padding: 0.7rem 0.85rem; border-radius: var(--radius); background: rgb(38 37 64 / 0.45); border: 1px solid var(--glass-line); backdrop-filter: blur(12px);
+  padding: 0.7rem 0.85rem; border-radius: var(--radius); background: rgb(38 37 64 / 0.6); border: 1px solid var(--glass-line);
   pointer-events: none; z-index: 1; text-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
 }
 .hud-note { margin: 0; font-size: 0.9rem; color: var(--text); opacity: 0.85; }
@@ -245,11 +246,11 @@ ul.chips .chip { cursor: default; }
   transition: opacity 0.6s;
 }
 .session-bar.is-idle:not(:focus-within) { opacity: 0; }
-.session-bar button { padding: 0.4rem 1rem; min-height: 44px; font-size: 0.9rem; background: rgb(38 37 64 / 0.55); border-color: var(--glass-line); backdrop-filter: blur(12px); }
+.session-bar button { padding: 0.4rem 1rem; min-height: 44px; font-size: 0.9rem; background: rgb(38 37 64 / 0.72); border-color: var(--glass-line); }
 .session-bar button.primary { background: var(--accent-grad); }
 .session-bar button.sound-toggle { padding: 0.35rem 0.7rem; opacity: 0.7; }
 .session-bar button.sound-toggle[aria-pressed="true"] { opacity: 1; border-color: var(--accent); }
-.session-bar button.ghost { background: transparent; backdrop-filter: none; }
+.session-bar button.ghost { background: transparent; }
 .dialog.map-overlay { width: min(1120px, 96vw); max-width: none; padding: 1rem; }
 .map-overlay .actions { margin-top: 0.75rem; }
 .session-ui { position: relative; transform: translateY(-3rem); text-align: center; padding: 16px; max-width: 560px; }
@@ -286,7 +287,7 @@ ul.chips .chip { cursor: default; }
 .summary dt { color: var(--muted); }
 .summary dd { margin: 0; min-width: 0; }
 .summary-note { width: 100%; background: rgb(27 26 46 / 0.45); border-color: var(--glass-line); }
-.session-note { margin-top: 0.75rem; width: min(320px, 85vw); text-align: center; background: rgb(38 37 64 / 0.65); border-color: var(--glass-line); backdrop-filter: blur(12px); }
+.session-note { margin-top: 0.75rem; width: min(320px, 85vw); text-align: center; background: rgb(38 37 64 / 0.75); border-color: var(--glass-line); }
 .summary-events { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.5rem; text-align: left; }
 .summary > .summary-undo { margin: 1.1rem 0 0; }
 .summary-undo .text { font-size: inherit; padding: 0.25rem 0.35rem; }
@@ -299,6 +300,8 @@ ul.chips .chip { cursor: default; }
 
 .dialog { background: rgb(38 37 64 / 0.94); backdrop-filter: blur(16px); color: var(--text); border: 1px solid var(--glass-line); box-shadow: 0 24px 60px rgb(0 0 0 / 0.5); border-radius: 22px; max-width: 440px; padding: 1.5rem; }
 .dialog::backdrop { background: rgb(10 10 20 / 0.6); backdrop-filter: blur(3px); }
+.session .dialog, .session .dialog::backdrop { backdrop-filter: none; }
+.session .dialog::backdrop { background: rgb(10 10 20 / 0.7); }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes pop-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
 .fade-in, .session, .summary { animation: fade-in 0.35s ease; }
@@ -399,14 +402,16 @@ button.text.back { margin: 0 0 0.75rem -0.5rem; }
 .start-destination strong { color: var(--accent); }
 .start .back { display: inline-block; }
 
-/* Arrival: a quiet card over the scene for a few seconds when the traveler reaches the place. */
-.arrival-card { position: absolute; z-index: 2; bottom: 5.5rem; left: 50%; transform: translateX(-50%); width: min(340px, calc(100vw - 32px));
+/* Arrival: a quiet card for a few seconds when the traveler reaches the place; up in the sky, so it doesn't cover them. */
+.arrival-card { position: absolute; z-index: 2; top: 1rem; left: 50%; transform: translateX(-50%); width: min(340px, calc(100vw - 32px));
   display: grid; gap: 0.2rem; text-align: center; padding: 1rem 1.25rem; border-radius: var(--card-radius);
-  background: rgb(27 26 46 / 0.72); backdrop-filter: blur(12px); border: 1px solid rgb(242 184 128 / 0.35); box-shadow: 0 18px 44px rgb(0 0 0 / 0.4);
+  background: rgb(27 26 46 / 0.82); border: 1px solid rgb(242 184 128 / 0.35); box-shadow: 0 18px 44px rgb(0 0 0 / 0.4);
   animation: arrival 9s ease forwards; pointer-events: none; }
 .arrival-card .eyebrow { margin: 0; color: var(--accent); font-size: 0.75rem; }
 .arrival-card strong { font-size: 1.3rem; font-weight: 600; }
 .arrival-card .muted { font-size: 0.9rem; font-style: italic; }
+@media (max-width: 900px) { .arrival-card { top: 4.75rem; } } /* below the HUD */
+@media (max-height: 560px) { .arrival-card { top: auto; bottom: 5.5rem; } } /* no room above the timer */
 @keyframes arrival { 0% { opacity: 0; transform: translate(-50%, 10px); } 8%, 85% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
 /* When the planned time is reached the ring glows once. */
 .timer-ring.is-done .ring { animation: ring-glow 2.4s ease; }

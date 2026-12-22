@@ -43,7 +43,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
   const walking = !!journey?.destination && !journey.arrived
   const state: SceneState = {
     biome: journey?.biome ?? Biome.Grass,
-    mode: paused ? 'rest' : walking ? 'walk' : 'stroll',
+    mode: paused ? 'rest' : walking ? 'walk' : journey?.arrived ? 'stand' : 'stroll',
     arrived: !!journey?.arrived,
     landmark: journey?.destination?.type,
     palette: save && paletteFor(save).id,
