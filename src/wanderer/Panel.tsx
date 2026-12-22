@@ -228,6 +228,8 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
     const prev = g.pointers.get(e.pointerId)
     const s = sizeRef.current
     if (!prev || !s) return
+    // The button came up where we couldn't see it (outside the map, or a context menu): the drag is over.
+    if (e.pointerType === 'mouse' && e.buttons === 0) return onPointerEnd(e)
     g.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
     if (g.pointers.size === 1) {
       const dx = e.clientX - prev.x, dy = e.clientY - prev.y

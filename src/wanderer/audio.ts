@@ -108,6 +108,16 @@ export const STEP_EVERY = { walk: 0.42, stroll: 0.8 } as const
 // Browsers only let audio start after a user gesture, so the context is created on demand once one has happened.
 let ctx: AudioContext | undefined
 let gestured = false
+/** Whether a soundscape is meant to be heard right now. */
+let sounding = false
+let sleeper: ReturnType<typeof setTimeout> | undefined
+/** Suspends the context once what is ringing has faded: a silent graph still costs battery while it runs. */
+function sleepAfter(ms: number) {
+  clearTimeout(sleeper)
+  sleeper = setTimeout(() => {
+    if (!sounding && ctx?.state === 'running') void ctx.suspend().catch(() => {})
+  }, ms)
+}
 function context(): AudioContext | undefined {
   if (!gestured) return undefined
   try {
@@ -123,7 +133,7 @@ function context(): AudioContext | undefined {
 if (typeof window !== 'undefined') {
   const onGesture = () => {
     gestured = true
-    if (ctx?.state === 'suspended') void ctx.resume().catch(() => {})
+    if (sounding && ctx?.state === 'suspended') void ctx.resume().catch(() => {})
   }
   for (const e of ['pointerdown', 'keydown']) window.addEventListener(e, onGesture, { passive: true })
 }
@@ -148,6 +158,7 @@ export function chime(level: number) {
     out.connect(c.destination)
     playChime(c, out)
     setTimeout(() => out.disconnect(), 2500)
+    sleepAfter(3000)
   } catch {
     // Silent on failure.
   }
@@ -420,7 +431,7 @@ export function createSoundscape(): Soundscape {
 
   const syncSteps = () => {
     clearInterval(steps)
-    const every = !state || state.mode === 'rest' || !state.volume.footsteps ? 0 : STEP_EVERY[state.mode]
+    const every = !state || state.mode === 'rest' || state.mode === 'stand' || !state.volume.footsteps ? 0 : STEP_EVERY[state.mode]
     steps = state && audible(state) && every ? setInterval(footstep, every * 1000) : undefined
   }
 
@@ -429,6 +440,7 @@ export function createSoundscape(): Soundscape {
       if (dead) return
       try {
         state = s
+        sounding = audible(s)
         if (!rig) {
           const c = audible(s) ? context() : undefined
           if (!c) {
@@ -453,7 +465,18 @@ export function createSoundscape(): Soundscape {
         apply()
         syncSteps()
         // The sky moves with the wall clock, so re-mix now and then even when nothing else changed.
-        if (!tick) tick = setInterval(() => (apply(), nature()), 1000)
+        // Not while suspended, where the clock stands still and scheduled changes would only pile up.
+        if (!sounding) {
+          clearInterval(tick)
+          tick = undefined
+          sleepAfter(4000)
+        } else if (!tick) {
+          tick = setInterval(() => {
+            if (rig?.c.state !== 'running') return
+            apply()
+            nature()
+          }, 1000)
+        }
       } catch {
         // WebAudio unavailable or refused: stay silent.
       }
@@ -489,6 +512,8 @@ export function createSoundscape(): Soundscape {
     },
     destroy() {
       dead = true
+      sounding = false
+      sleepAfter(3000) // long enough for an arrival chime to ring out
       if (retry) {
         window.removeEventListener('pointerdown', retry)
         window.removeEventListener('keydown', retry)

@@ -1,5 +1,5 @@
-import { Application, Container, Graphics } from 'pixi.js'
-import { Biome, type PoiType, mulberry32 } from './generate'
+import { Application, CanvasSource, Container, Graphics, GraphicsContext, Sprite, Texture } from 'pixi.js'
+import { Biome, type PoiType, hash, mulberry32 } from './generate'
 import { type Palette, paletteById } from './cosmetics'
 import { FRAMES, PAL } from './sprite'
 import { CAMP_AFTER_MS, DAY_MS, STRIKE_MS, daylight, strikeAt, weatherAt } from './atmosphere'
@@ -7,7 +7,8 @@ import { CAMP_AFTER_MS, DAY_MS, STRIKE_MS, daylight, strikeAt, weatherAt } from 
 // Side-scrolling journey scene. Pure presentation: it is told what to show and never touches saves.
 // shortcut: all art is drawn in code from these specs; swap in pixel-art sprites later in Phase 3.
 
-export type Mode = 'walk' | 'stroll' | 'rest'
+/** 'stand' is having arrived: the ground stops with the traveler, so the landmark stays put on it. */
+export type Mode = 'walk' | 'stroll' | 'stand' | 'rest'
 export interface SceneState {
   biome: Biome
   mode: Mode
@@ -27,7 +28,10 @@ export interface Scene {
 const H = 300 // design height; everything scales from this
 const W = 1200 // width of one repeating strip
 const GROUND = 250
-const SPEED = { walk: 60, stroll: 18, rest: 0 } // design units per second
+const FPS = 30
+/** Under reduced motion only slow fades are left to draw. */
+const FPS_REDUCED = 10
+const SPEED = { walk: 60, stroll: 18, stand: 0, rest: 0 } // design units per second
 
 type Kind = 'hills' | 'peaks' | 'trees' | 'bushes' | 'rocks' | 'flat'
 interface Layer {
@@ -115,26 +119,30 @@ export function celestialArc(now: number, viewW: number) {
 }
 
 /** One seamless strip: every wave completes whole cycles in W, so copies tile without a seam. */
-function drawStrip(g: Graphics, l: Layer, seed: number) {
+function drawStrip(g: GraphicsContext, l: Layer, seed: number) {
   const rnd = mulberry32(seed)
+  const light = mix(l.color, 0xffffff, 0.1) // the sunlit edge of hills, trees and bushes
   const tri = (t: number) => 1 - Math.abs(2 * (t - Math.floor(t)) - 1)
   if (l.kind === 'hills' || l.kind === 'peaks') {
     const [k1, k2] = l.kind === 'hills' ? [3, 7] : [5, 11]
     const p = rnd()
-    for (let x = 0; x < W; x += 4) {
+    const waveAt = (x: number) => {
       const t = x / W
-      const wave = l.kind === 'hills'
+      return l.kind === 'hills'
         ? 0.5 + 0.35 * Math.sin((t * k1 + p) * Math.PI * 2) + 0.15 * Math.sin(t * k2 * Math.PI * 2)
         : 0.7 * tri(t * k1 + p) + 0.3 * tri(t * k2)
-      g.rect(x, l.base - l.amp * wave, 4, H)
     }
+    for (let x = 0; x < W; x += 4) g.rect(x, l.base - l.amp * waveAt(x), 4, H)
     g.fill(l.color)
+    for (let x = 0; x < W; x += 4) g.rect(x, l.base - l.amp * waveAt(x), 4, 2)
+    g.fill(light)
     if (l.snow) {
-      const p2 = p
+      // A cap from the summit down to a level snowline, with a ragged lower edge.
+      const line = l.base - l.amp * 0.74
       for (let x = 0; x < W; x += 4) {
-        const t = x / W
-        const wave = 0.7 * tri(t * 5 + p2) + 0.3 * tri(t * 11)
-        if (wave > 0.78) g.rect(x, l.base - l.amp * wave, 4, 4 + (wave - 0.78) * 110)
+        const top = l.base - l.amp * waveAt(x)
+        const depth = line - top + Math.floor(rnd() * 4) * 2
+        if (top < line) g.rect(x, top, 4, depth)
       }
       g.fill(0xe8ecf4)
     }
@@ -146,23 +154,28 @@ function drawStrip(g: Graphics, l: Layer, seed: number) {
       const row = h / 6
       for (let r = 0; r < 6; r++) g.rect(cx - ((r + 1) * h) / 12, l.base - h + r * row, ((r + 1) * h) / 6, row + 1)
       g.fill(l.color)
+      for (let r = 0; r < 6; r++) g.rect(cx - ((r + 1) * h) / 12, l.base - h + r * row, ((r + 1) * h) / 24, 2)
+      g.fill(light)
     }
   } else if (l.kind === 'bushes' || l.kind === 'rocks') {
     g.rect(0, l.base, W, H).fill(l.color)
     // Stepped mounds read as round at this resolution; rocks are flatter and get a light top edge.
-    const tiers = l.kind === 'bushes' ? [0.55, 0.85, 1] : [0.4, 0.75, 1]
-    const rocks: { cx: number; r: number; topY: number }[] = []
+    const tiers = l.kind === 'bushes' ? [1, 0.85, 0.55] : [1, 0.75, 0.4] // widest at the ground
+    const tops: { cx: number; r: number; topY: number }[] = []
     for (let i = 0; i < (l.count ?? 0); i++) {
       const cx = rnd() * W
       const r = l.amp * (0.7 + rnd() * 0.7)
       const th = (l.kind === 'bushes' ? r : r * 0.6) / tiers.length
       tiers.forEach((w, k) => g.rect(cx - r * w, l.base - (k + 1) * th, 2 * r * w, th + 1))
-      if (l.kind === 'rocks') rocks.push({ cx, r, topY: l.base - r * 0.6 })
+      tops.push({ cx, r, topY: l.base - tiers.length * th })
     }
     g.fill(l.color)
     if (l.kind === 'rocks') {
-      for (const { cx, r, topY } of rocks) g.rect(cx - r * 0.35, topY + 1, Math.max(4, r * 0.7), 2)
+      for (const { cx, r, topY } of tops) g.rect(cx - r * 0.4, topY, r * 0.8, 2)
       g.fill(l.fleck ?? l.color)
+    } else {
+      for (const { cx, r, topY } of tops) g.rect(cx - r * 0.55, topY, r * 0.8, 1.5)
+      g.fill(light)
     }
   } else {
     g.rect(0, l.base, W, H).fill(l.color)
@@ -178,20 +191,40 @@ function drawStrip(g: Graphics, l: Layer, seed: number) {
   }
 }
 
-function buildSet(layers: Layer[], seed: number) {
+interface BiomeSet {
+  c: Container
+  /** Copies of one drawing side by side, scrolled together. */
+  parts: { copies: Graphics[]; speed: number }[]
+  alpha: number
+}
+
+function buildSet(layers: Layer[], seed: number): BiomeSet {
   const c = new Container()
   const parts = layers.map((l, i) => {
-    const strip = new Container()
-    for (let k = 0; k < 3; k++) {
-      const g = new Graphics()
-      drawStrip(g, l, seed + i * 101)
-      g.x = k * W
-      strip.addChild(g)
-    }
-    c.addChild(strip)
-    return { strip, speed: l.speed }
+    const drawing = new GraphicsContext()
+    drawStrip(drawing, l, seed + i * 101)
+    const copies = [0, 1, 2].map(() => new Graphics(drawing)) // one geometry, shared
+    c.addChild(...copies)
+    return { copies, speed: l.speed }
   })
+  c.visible = false
   return { c, parts, alpha: 0 }
+}
+
+/** Sets alpha and drops invisible things from rendering: Pixi still draws objects whose alpha is 0. */
+const fade = (c: Container, alpha: number) => {
+  c.alpha = alpha
+  c.visible = alpha > 0.01
+}
+
+/** One coloured pixel block. Cheap to move every frame, unlike redrawing a Graphics. */
+const block = (w: number, h: number, color: number, alpha = 1) => {
+  const s = new Sprite(Texture.WHITE)
+  s.width = w
+  s.height = h
+  s.tint = color
+  s.alpha = alpha
+  return s
 }
 
 // Pixel-art traveler: each frame is a char map, anchored at its feet. Front-facing, pack peeking out on the left.
@@ -404,24 +437,22 @@ function buildLandmark(type: PoiType): Omit<LandmarkView, 'type'> {
     case 'waterfall': {
       r(-30, -60, 20, 60, 0x6a6258); r(10, -60, 20, 60, 0x6a6258); r(-10, -60, 20, 4, 0x7a7266)
       r(-8, -56, 16, 52, 0x8ac4e0); r(-4, -56, 3, 52, 0xd8eef6); r(-24, -4, 48, 4, 0x4a78a6)
-      const shimmer = new Graphics()
-      c.addChild(shimmer)
-      let lastDraw = -1
-      const cols = [-6, -2, 2, 5, -4]
+      const falls = [-6, -2, 2, 5, -4].map((x, i) => {
+        const s = block(2, 6, 0xe8f6ff, 0.65)
+        s.x = x
+        return { s, phase: i * 11 }
+      })
+      const foam = [-12, 8].map((x, i) => {
+        const s = block(4, 3, 0xe8e4f0, 0.75)
+        s.x = x
+        return { s, dir: i ? -1 : 1 }
+      })
+      c.addChild(...falls.map((f) => f.s), ...foam.map((f) => f.s))
       return {
         g: c,
         update: (t, _dark, reduced) => {
-          if (reduced && lastDraw === 0) return
-          shimmer.clear()
-          const shift = reduced ? 0 : t * 34
-          for (let i = 0; i < cols.length; i++) {
-            const y = -56 + ((shift + i * 11) % 44)
-            shimmer.rect(cols[i], y, 2, 6).fill({ color: 0xe8f6ff, alpha: 0.65 })
-          }
-          const bob = reduced ? 0 : Math.sin(t * 2.4) * 1.5
-          shimmer.rect(-12, -9 + bob, 4, 3).fill({ color: 0xe8e4f0, alpha: 0.75 })
-          shimmer.rect(8, -9 - bob, 4, 3).fill({ color: 0xe8e4f0, alpha: 0.75 })
-          lastDraw = reduced ? 0 : t
+          for (const f of falls) f.s.y = -56 + (((reduced ? 0 : t * 34) + f.phase) % 44)
+          for (const f of foam) f.s.y = -9 + (reduced ? 0 : Math.sin(t * 2.4) * 1.5 * f.dir)
         },
       }
     }
@@ -442,8 +473,9 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     antialias: false,
     resolution: Math.min(window.devicePixelRatio || 1, 2),
     autoDensity: true,
+    powerPreference: 'low-power', // a quiet scene that runs for hours: battery over speed
   })
-  app.ticker.maxFPS = 30
+  app.ticker.maxFPS = FPS
   const canvas = app.canvas
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.5s'
   const onContextLost = (e: Event) => {
@@ -460,7 +492,7 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   } catch (e) {
     canvas.removeEventListener('webglcontextlost', onContextLost)
     canvas.removeEventListener('webglcontextrestored', onContextRestored)
-    app.destroy(true, { children: true })
+    app.destroy(true, { children: true, context: true })
     throw e
   }
   requestAnimationFrame(() => (canvas.style.opacity = '1'))
@@ -468,17 +500,35 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   const root = new Container()
   app.stage.addChild(root)
 
-  const sky = new Graphics()
-  const bands = 24
+  // The sky is a one-pixel-wide gradient stretched over the view, so it has no visible bands.
+  const skyCanvas = document.createElement('canvas')
+  skyCanvas.width = 1
+  skyCanvas.height = 128
+  const skyCtx = skyCanvas.getContext('2d')
+  const skyTexture = new Texture({ source: new CanvasSource({ resource: skyCanvas, scaleMode: 'linear' }) })
+  const sky = new Sprite(skyTexture)
   const drawSky = (stops: SkyStops) => {
-    sky.clear()
-    for (let i = 0; i < bands; i++) sky.rect(-W, (i * H) / bands, W * 5, H / bands + 1).fill(skyAt(stops, (i / bands) * 0.85))
+    if (!skyCtx) return
+    for (let y = 0; y < skyCanvas.height; y++) {
+      skyCtx.fillStyle = `#${skyAt(stops, (y / skyCanvas.height) * 0.85).toString(16).padStart(6, '0')}`
+      skyCtx.fillRect(0, y, 1, 1)
+    }
+    skyTexture.source.update()
   }
   drawSky(skyStopsAt(Date.now()))
   root.addChild(sky)
 
-  const sets = Object.entries(BIOMES).map(([biome, layers]) => ({ biome: Number(biome), ...buildSet(layers, 7 + Number(biome)) }))
-  for (const s of sets) root.addChild(s.c)
+  // Each biome's landscape is drawn the first time the traveler sees it.
+  const land = new Container()
+  const sets = new Map<Biome, BiomeSet>()
+  const setFor = (biome: Biome) => {
+    let s = sets.get(biome)
+    if (!s) {
+      sets.set(biome, (s = buildSet(BIOMES[biome], 7 + biome)))
+      land.addChild(s.c)
+    }
+    return s
+  }
 
   // Sky furniture sits behind the landscape layers; the lighting overlay and weather sit in front.
   const rnd = mulberry32(99)
@@ -493,96 +543,124 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   const a1 = Math.atan2(p1y, p1x), a2 = Math.atan2(p2y, p2x)
   const b1 = Math.atan2(p1y + 3, p1x - 4), b2 = Math.atan2(p2y + 3, p2x - 4)
   const moon = new Graphics().arc(0, 0, 11, a1, a2, false).arc(4, -3, 10, b2, b1, true).closePath().fill(0xf3ece0)
-  moon.y = 48
-  root.addChildAt(stars, 1)
-  root.addChildAt(sun, 2)
-  root.addChildAt(moon, 3)
+  const moonHalo = new Graphics()
+  for (const r of [34, 25, 17]) moonHalo.circle(0, 0, r).fill({ color: 0xcfd6ff, alpha: 0.035 })
+  moonHalo.blendMode = 'add'
 
   const clouds = new Graphics()
-  for (let i = 0; i < 7; i++) {
-    const cx = (i * W) / 7 + rnd() * 60
-    const cy = 30 + rnd() * 70
-    const w = 90 + rnd() * 50
-    for (const dx of [0, W]) clouds.rect(cx + dx, cy, w, 12).rect(cx + dx + 14, cy - 8, 50, 10) // second copy keeps the drift seamless
+  const puffs = Array.from({ length: 7 }, (_, i) => ({ x: (i * W) / 7 + rnd() * 60, y: 30 + rnd() * 70, w: 90 + rnd() * 50, lean: rnd() }))
+  // Stepped rows that touch but never overlap: an overlap would show as a brighter band at partial alpha.
+  const cloudRow = (inset: number, dy: number, h: number) => {
+    for (const { x, y, w, lean } of puffs) {
+      const left = x + w * inset * (0.4 + 0.6 * lean)
+      for (const dx of [0, W]) clouds.rect(left + dx, y + dy, w * (1 - inset), h) // second copy keeps the drift seamless
+    }
   }
+  cloudRow(0.62, -10, 5)
+  cloudRow(0.34, -5, 5)
+  cloudRow(0, 0, 7)
   clouds.fill(0xe8e4f0)
-  root.addChildAt(clouds, 4)
+  cloudRow(0.08, 7, 4)
+  clouds.fill(0xbdb8d0) // shaded underside
 
-  const birds = new Graphics()
-  root.addChildAt(birds, 5)
+  const birds = new Container()
 
   const mist = new Graphics()
   for (let i = 0; i < 8; i++) {
     const y0 = 140 + i * 20
     mist.rect(-W, y0, W * 5, 20).fill({ color: 0xdfe3ee, alpha: 0.15 + (i / 7) * 0.85 })
   }
-  root.addChildAt(mist, root.children.length)
+  root.addChild(stars, sun, moonHalo, moon, clouds, birds, land, mist)
 
-  const landmarks: LandmarkView[] = ([
-    'watchtower', 'ruins', 'village', 'campsite', 'windmill', 'orchard', 'clearing', 'shrine', 'ancient-tree',
-    'hermitage', 'pond', 'cave', 'overlook', 'standing-stones', 'hot-spring',
-    'inn', 'well', 'mushroom-ring', 'lodge', 'waterfall', 'shepherd-hut',
-  ] satisfies PoiType[]).map((type) => {
+  // Only the landmark at this destination is ever built; most sessions show one or none.
+  const landmarkLayer = new Container()
+  const landmarks: LandmarkView[] = []
+  const buildFor = (type: PoiType) => {
+    if (landmarks.some((l) => l.type === type)) return
     const built = buildLandmark(type)
     built.g.y = GROUND + 4
-    built.g.alpha = 0
-    return { type, ...built }
-  })
+    fade(built.g, 0)
+    landmarks.push({ type, ...built })
+    landmarkLayer.addChild(built.g)
+  }
   const tent = buildTent()
   tent.y = GROUND + 4
   tent.alpha = 0
   const traveler = buildTraveler()
   traveler.c.y = GROUND + 4
-  const leaves = new Graphics()
-  const fireflies = new Graphics()
+  const shadow = block(24, 2, 0x0a1030, 0.28)
+  shadow.y = GROUND + 3
+  const leaves = new Container()
+  const fireflies = new Container()
   fireflies.blendMode = 'add'
-  root.addChild(...landmarks.map((l) => l.g), tent, traveler.c, leaves, fireflies)
+  root.addChild(landmarkLayer, tent, shadow, traveler.c, leaves, fireflies)
 
-  const overlay = new Graphics().rect(-W, 0, W * 5, H).fill(0xffffff)
+  const overlay = block(1, H, 0xffffff)
   const glow = new Graphics()
   for (const r of [46, 34, 22, 12]) glow.circle(0, 0, r).fill({ color: 0xffa040, alpha: 0.3 }) // stacked rings fake a soft falloff
   glow.blendMode = 'add'
   const flame = new Graphics().rect(-3, -7, 6, 7).fill(0xff8a30).rect(-1.5, -11, 3, 5).fill(0xffd070)
-  const rain = new Graphics()
-  const snow = new Graphics()
-  const flash = new Graphics().rect(-W, 0, W * 5, H).fill(0xe8eeff)
-  flash.alpha = 0
-  const drops = Array.from({ length: 90 }, () => ({ x: rnd(), y: rnd(), v: 0.8 + rnd() * 0.6 }))
-  const fireflyList = Array.from({ length: 14 }, () => ({
-    x: rnd(),
-    y: 185 + rnd() * 62,
-    phase: rnd() * Math.PI * 2,
-    vx: (rnd() - 0.5) * 0.015,
-    vy: 0.6 + rnd() * 0.8,
-    pulse: 1.5 + rnd() * 2,
-  }))
-  const leafList = Array.from({ length: 10 }, (_, i) => ({
-    x: rnd(),
-    y: rnd(),
-    phase: rnd() * Math.PI * 2,
-    vy: 0.06 + rnd() * 0.05,
-    color: [0x5a8a4c, 0x8a9a48, 0xc98a4a, 0xa8603a][i % 4],
-  }))
-  const birdList = Array.from({ length: 5 }, () => ({
-    x: rnd(),
-    y: 36 + rnd() * 72,
-    speed: 0.022 + rnd() * 0.012,
-    phase: rnd() * Math.PI * 2,
-  }))
+  const rain = new Container()
+  const snow = new Container()
+  const flash = block(1, H, 0xe8eeff, 0)
+  const RAIN_SLANT = 0.25 // sideways per unit fallen; the streaks lean the way they move
+  const drops = Array.from({ length: 90 }, () => {
+    const d = { x: rnd(), y: rnd(), v: 0.8 + rnd() * 0.6 }
+    // Slower drops are further away: shorter and fainter.
+    const near = (d.v - 0.8) / 0.6
+    const streak = block(1, 6 + near * 5, 0xaac4e0, 0.35 + near * 0.35)
+    streak.rotation = Math.atan(RAIN_SLANT)
+    const size = near > 0.5 ? 3 : 2
+    const flake = block(size, size, 0xf4f8ff, 0.55 + near * 0.35)
+    rain.addChild(streak)
+    snow.addChild(flake)
+    return { ...d, streak, flake }
+  })
+  const splashes = Array.from({ length: 18 }, (_, i) => {
+    const s = block(3, 1, 0xc4d8ee)
+    rain.addChild(s)
+    return { s, phase: rnd(), seed: i }
+  })
+  const fireflyGlow = new GraphicsContext().circle(0, 0, 4).fill({ color: 0xe8f080, alpha: 0.25 })
+  const fireflyList = Array.from({ length: 14 }, () => {
+    const c = new Container()
+    const core = block(1.5, 1.5, 0xe8f080)
+    core.position.set(-0.75)
+    c.addChild(new Graphics(fireflyGlow), core)
+    fireflies.addChild(c)
+    return {
+      c,
+      x: rnd(),
+      y: 185 + rnd() * 62,
+      phase: rnd() * Math.PI * 2,
+      vx: (rnd() - 0.5) * 0.015,
+      vy: 0.6 + rnd() * 0.8,
+      pulse: 1.5 + rnd() * 2,
+    }
+  })
+  const leafList = Array.from({ length: 10 }, (_, i) => {
+    const s = block(3, 2, [0x5a8a4c, 0x8a9a48, 0xc98a4a, 0xa8603a][i % 4])
+    leaves.addChild(s)
+    return { s, x: rnd(), y: rnd(), phase: rnd() * Math.PI * 2, vy: 0.06 + rnd() * 0.05 }
+  })
+  const birdList = Array.from({ length: 5 }, () => {
+    const wings = [-1, 1].map((side) => {
+      const s = block(3, 1, 0x2a2d45)
+      s.anchor.set(0, 0.5)
+      birds.addChild(s)
+      return { s, side }
+    })
+    return { wings, x: rnd(), y: 36 + rnd() * 72, speed: 0.022 + rnd() * 0.012, phase: rnd() * Math.PI * 2 }
+  })
   root.addChild(overlay, glow, flame, rain, snow, flash)
 
   let state: SceneState = { biome: Biome.Grass, mode: 'stroll', arrived: false }
-  let snap = true
+  let first = true // the opening frame shows the scene as it is, without easing into it
   let offset = 0
   let speed = 0
   let t = 0
   let animT = 0
   let drift = 0
-  let rainDrawn = false
-  let snowDrawn = false
-  let firefliesDrawn = false
-  let leavesDrawn = false
-  let birdsDrawn = false
   let lastSkyLight = -1
   let lastSkyPhase = -1
   let cheerUntil = 0
@@ -600,13 +678,17 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
   let flashAmt = 0
   let lastStrike = Date.now()
 
+  let viewW = W
+  let landmarkX = 0
   const layout = () => {
     const s = app.screen.height / H
-    const viewW = app.screen.width / s
+    viewW = app.screen.width / s
+    sky.setSize(viewW, H)
+    overlay.width = flash.width = viewW
     root.scale.set(s)
     traveler.c.x = viewW < 220 ? Math.max(28, viewW * 0.25) : Math.max(60, viewW * 0.4)
-    const landmarkX = Math.min(traveler.c.x + 100, viewW - 36)
-    for (const l of landmarks) l.g.x = landmarkX
+    shadow.x = traveler.c.x - 12
+    landmarkX = Math.min(traveler.c.x + 100, viewW - 36)
     tent.x = Math.min(traveler.c.x + 40, viewW - 40)
     flame.x = glow.x = Math.min(traveler.c.x + 26, viewW - 20)
     flame.y = GROUND + 4
@@ -622,23 +704,40 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     speed += ((state.reduced ? 0 : SPEED[state.mode]) - speed) * ease
     offset += speed * dt
     const want = BIOMES[state.biome] ? state.biome : Biome.Grass
-    for (const s of sets) {
-      s.alpha = snap ? (s.biome === want ? 1 : 0) : s.alpha + ((s.biome === want ? 1 : 0) - s.alpha) * Math.min(1, dt * 1.5)
-      s.c.alpha = s.alpha
-      s.c.visible = s.alpha > 0.01
-      for (const p of s.parts) p.strip.x = -((offset * p.speed) % W)
+    const front = setFor(want)
+    // The new biome fades in over the old one, which stays solid behind it until it is covered; fading both at once
+    // would let the sky and the old trees show through the hills.
+    if (land.children.at(-1) !== front.c) land.addChild(front.c)
+    front.alpha = first ? 1 : front.alpha + (1 - front.alpha) * Math.min(1, dt * 1.5)
+    if (front.alpha > 0.99) front.alpha = 1
+    for (const s of sets.values()) {
+      if (s !== front && front.alpha === 1) s.alpha = Math.max(0, s.alpha - dt)
+      fade(s.c, s.alpha)
+      if (!s.c.visible) continue
+      for (const p of s.parts) {
+        const x0 = -((offset * p.speed) % W)
+        p.copies.forEach((g, k) => {
+          g.x = x0 + k * W
+          g.visible = g.x < viewW && g.x > -W
+        })
+      }
     }
-    snap = false
-    for (const l of landmarks) l.g.alpha += ((state.arrived && state.landmark === l.type ? 1 : 0) - l.g.alpha) * Math.min(1, dt)
+    if (state.arrived && state.landmark) buildFor(state.landmark)
+    for (const l of landmarks) {
+      const target = state.arrived && state.landmark === l.type ? 1 : 0
+      fade(l.g, target && l.g.alpha > 0.99 ? 1 : l.g.alpha + (target - l.g.alpha) * (first ? 1 : Math.min(1, dt)))
+      l.g.x = landmarkX + speed / 2 // what is left of the slowing down, so it comes to rest together with the ground
+    }
     // Moving figure bobs and swings its legs; a resting one sits down with its legs stretched out in front.
     const resting = state.mode === 'rest'
     if (resting && !restSince) restSince = performance.now()
     if (!resting) restSince = 0
     const camping = resting && performance.now() - restSince > CAMP_AFTER_MS
     camp += ((camping ? 1 : 0) - camp) * Math.min(1, dt * (camping ? 0.8 : 4)) // pack up quickly, settle in slowly
-    tent.alpha = camp
+    fade(tent, camp)
     const moving = !state.reduced && !resting
-    if (state.arrived && !wasArrived) cheerUntil = t + 2.5
+    // Reopening a session that had already arrived is not a new arrival.
+    if (state.arrived && !wasArrived && !first) cheerUntil = t + 2.5
     wasArrived = state.arrived
     const stepping = moving && speed > 4
     const step = Math.floor(t * (state.mode === 'walk' ? 5 : 2.5)) % 4
@@ -657,7 +756,7 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
       lastSkyPhase = phase
     }
     const weather = weatherAt(now, state.biome)
-    const ease2 = Math.min(1, dt * 0.3)
+    const ease2 = first ? 1 : Math.min(1, dt * 0.3)
     cloud += ((weather === 'clear' ? 0.15 : weather === 'mist' ? 0.4 : 1) - cloud) * ease2
     rainAmt += ((weather === 'rain' || weather === 'storm' ? 1 : 0) - rainAmt) * ease2
     snowAmt += ((weather === 'snow' ? 1 : 0) - snowAmt) * ease2
@@ -669,24 +768,24 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
       animT += dt
     }
     for (const l of landmarks) {
-      if (l.g.alpha > 0.01) l.update?.(animT, dark, !!state.reduced)
+      if (l.g.visible) l.update?.(animT, dark, !!state.reduced)
     }
-    const viewW = app.screen.width / root.scale.x
     const arc = celestialArc(now, viewW)
     const night = Math.max(0, dark - 0.3) / 0.7
-    stars.alpha = night * (1 - cloud * 0.85)
+    fade(stars, night * (1 - cloud * 0.85))
     sun.x = arc.sunX
     sun.y = arc.sunY
-    sun.alpha = Math.min(1, arc.sunVis * 1.4) * (1 - cloud * 0.75) * (1 - rainAmt * 0.5)
+    fade(sun, Math.min(1, arc.sunVis * 1.4) * (1 - cloud * 0.75) * (1 - rainAmt * 0.5))
     sun.tint = mix(0xff9e5c, 0xfff4d4, Math.min(1, arc.sunVis * 1.3))
-    moon.x = arc.moonX
-    moon.y = arc.moonY
-    moon.alpha = night * Math.min(1, arc.moonVis * 1.4) * (1 - cloud * 0.85)
-    clouds.alpha = cloud * 0.55
+    moon.position.set(arc.moonX, arc.moonY)
+    moonHalo.position.copyFrom(moon.position)
+    fade(moon, night * Math.min(1, arc.moonVis * 1.4) * (1 - cloud * 0.85))
+    fade(moonHalo, moon.alpha)
+    fade(clouds, cloud * 0.55)
     clouds.x = -((offset * 0.04 + drift * 3) % W)
-    mist.alpha = mistAmt * 0.35
+    fade(mist, mistAmt * 0.35)
     overlay.tint = mix(phase < 0.5 ? 0xffb078 : 0xff8a50, 0x0a1030, dark)
-    overlay.alpha = 0.42 * dark + 0.08 * twilight + 0.08 * cloud + 0.1 * rainAmt + 0.1 * stormAmt
+    fade(overlay, 0.42 * dark + 0.08 * twilight + 0.08 * cloud + 0.1 * rainAmt + 0.1 * stormAmt)
     // Ambient biome particles: fireflies at night in Grass/Forest, falling leaves in Forest, distant birds in clear daylight.
     const fireflyTarget = want === Biome.Grass || want === Biome.Forest ? night * (1 - rainAmt) * (1 - snowAmt) : 0
     const leafTarget = want === Biome.Forest ? 1 - snowAmt : 0
@@ -694,86 +793,58 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     fireflyAmt += (fireflyTarget - fireflyAmt) * ease2
     leafAmt += (leafTarget - leafAmt) * ease2
     birdAmt += (birdTarget - birdAmt) * ease2
-    if (state.reduced) {
-      fireflies.visible = leaves.visible = birds.visible = false
-      if (firefliesDrawn) { fireflies.clear(); firefliesDrawn = false }
-      if (leavesDrawn) { leaves.clear(); leavesDrawn = false }
-      if (birdsDrawn) { birds.clear(); birdsDrawn = false }
-    } else {
-      fireflies.visible = leaves.visible = birds.visible = true
-      if (fireflyAmt > 0.02) {
-        fireflies.clear()
-        for (const f of fireflyList) {
-          const x = (((f.x + drift * f.vx) % 1) + 1) % 1 * viewW
-          const y = f.y + Math.sin(drift * f.vy + f.phase) * 7
-          const a = fireflyAmt * (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(drift * f.pulse + f.phase)))
-          fireflies.circle(x, y, 4).fill({ color: 0xe8f080, alpha: 0.25 * a })
-          fireflies.rect(x - 0.75, y - 0.75, 1.5, 1.5).fill({ color: 0xe8f080, alpha: a })
-        }
-        firefliesDrawn = true
-      } else if (firefliesDrawn) {
-        fireflies.clear()
-        firefliesDrawn = false
+    fade(fireflies, state.reduced ? 0 : fireflyAmt)
+    fade(leaves, state.reduced ? 0 : 0.75 * leafAmt)
+    fade(birds, state.reduced ? 0 : 0.55 * birdAmt)
+    if (fireflies.visible) {
+      for (const f of fireflyList) {
+        f.c.x = ((((f.x + drift * f.vx) % 1) + 1) % 1) * viewW
+        f.c.y = f.y + Math.sin(drift * f.vy + f.phase) * 7
+        f.c.alpha = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(drift * f.pulse + f.phase))
       }
-      if (leafAmt > 0.02) {
-        leaves.clear()
-        for (const l of leafList) {
-          const x = l.x * viewW + Math.sin(drift * 1.4 + l.phase) * 14
-          const y = ((l.y + drift * l.vy) % 1) * (GROUND + 6)
-          leaves.rect(x, y, 3, 2).fill({ color: l.color, alpha: 0.75 * leafAmt })
-        }
-        leavesDrawn = true
-      } else if (leavesDrawn) {
-        leaves.clear()
-        leavesDrawn = false
+    }
+    if (leaves.visible) {
+      for (const l of leafList) {
+        l.s.x = l.x * viewW + Math.sin(drift * 1.4 + l.phase) * 14
+        l.s.y = ((l.y + drift * l.vy) % 1) * (GROUND + 6)
       }
-      if (birdAmt > 0.02) {
-        birds.clear()
-        for (const b of birdList) {
-          const x = -20 + (((b.x + drift * b.speed) % 1) * (viewW + 40))
-          const wing = Math.sin(drift * 4.5 + b.phase) * 2
-          birds.moveTo(x - 3, b.y - wing).lineTo(x, b.y).lineTo(x + 3, b.y - wing)
+    }
+    if (birds.visible) {
+      for (const b of birdList) {
+        const x = -20 + ((b.x + drift * b.speed) % 1) * (viewW + 40)
+        const wing = Math.sin(drift * 4.5 + b.phase) * 2
+        for (const { s, side } of b.wings) {
+          s.position.set(x, b.y)
+          s.rotation = Math.atan2(-wing, 3 * side)
+          s.width = Math.hypot(3, wing)
         }
-        birds.stroke({ width: 1, color: 0x2a2d45, alpha: 0.55 * birdAmt })
-        birdsDrawn = true
-      } else if (birdsDrawn) {
-        birds.clear()
-        birdsDrawn = false
       }
     }
     // Fire glows brighter as it gets darker; it flickers unless motion is reduced.
     const flick = state.reduced ? 1 : 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3)
-    flame.visible = camp > 0.05
-    flame.alpha = camp
+    fade(flame, camp)
     flame.scale.y = flick
-    glow.alpha = camp * (0.15 + 0.35 * dark) * flick
-    if (rainAmt > 0.02) {
-      rain.clear()
-      const w = app.screen.width / root.scale.x
+    fade(glow, camp * (0.15 + 0.35 * dark) * flick)
+    fade(rain, rainAmt)
+    fade(snow, snowAmt)
+    if (rain.visible) {
       for (const d of drops) {
-        const x = d.x * w
-        const y = ((d.y + drift * d.v * 1.5) % 1) * H
-        rain.moveTo(x, y).lineTo(x - 2, y + 8)
+        const fall = ((d.y + drift * d.v * 1.5) % 1) * (H + 12)
+        d.streak.position.set(d.x * (viewW + H * RAIN_SLANT) - fall * RAIN_SLANT, fall - 12)
       }
-      rain.stroke({ width: 1, color: 0xaac4e0, alpha: 0.55 * rainAmt })
-      rainDrawn = true
-    } else if (rainDrawn) {
-      rain.clear()
-      rainDrawn = false
+      // Drops landing on the ground: each one flickers out, then lands somewhere else.
+      for (const sp of splashes) {
+        const turn = drift * 2.5 + sp.phase
+        const spot = hash(sp.seed, Math.floor(turn), 0)
+        const age = turn % 1
+        sp.s.position.set(spot * viewW - (age * speed) / 2.5, GROUND + 4 + hash(sp.seed, Math.floor(turn), 1) * 42 - Math.sin(age * Math.PI) * 2)
+        sp.s.alpha = age < 0.5 ? 0.6 * (1 - age * 2) : 0
+      }
     }
-    if (snowAmt > 0.02) {
-      snow.clear()
-      const w = app.screen.width / root.scale.x
+    if (snow.visible) {
       for (const d of drops) {
-        const x = d.x * w + Math.sin(drift * 0.8 + d.y * 20) * 6
-        const y = ((d.y + drift * d.v * 0.12) % 1) * H
-        snow.circle(x, y, d.v > 1.1 ? 1.6 : 1)
+        d.flake.position.set(d.x * viewW + Math.sin(drift * 0.8 + d.y * 20) * 6, ((d.y + drift * d.v * 0.12) % 1) * (H + 4) - 4)
       }
-      snow.fill({ color: 0xf4f8ff, alpha: 0.8 * snowAmt })
-      snowDrawn = true
-    } else if (snowDrawn) {
-      snow.clear()
-      snowDrawn = false
     }
     // Lightning: the same wall-clock strikes the sound uses. Skipped when motion is reduced, since flashes are the harshest motion here.
     const hit = strikeAt(now)
@@ -782,7 +853,8 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
       if (weather === 'storm' && !state.reduced) flashAmt = 0.6
     }
     flashAmt = Math.max(0, flashAmt - dt * 2.5)
-    flash.alpha = flashAmt
+    fade(flash, flashAmt)
+    first = false
   })
 
   const onVisibility = () => (document.hidden ? app.ticker.stop() : app.ticker.start())
@@ -792,12 +864,15 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     set: (s) => {
       if (s.palette !== state.palette) traveler.paint(paletteById(s.palette))
       state = s
+      app.ticker.maxFPS = s.reduced ? FPS_REDUCED : FPS
     },
     destroy: () => {
       document.removeEventListener('visibilitychange', onVisibility)
       canvas.removeEventListener('webglcontextlost', onContextLost)
       canvas.removeEventListener('webglcontextrestored', onContextRestored)
-      app.destroy(true, { children: true })
+      // `context` too: without it the drawings' geometry outlives the scene, once per session.
+      app.destroy(true, { children: true, context: true })
+      skyTexture.destroy(true)
     },
   }
 }
