@@ -8,7 +8,7 @@ import { TILE, WORLD, drawOverlay, drawTerrain } from './mapRender'
 import { reducedMotion } from '../motion'
 import { exploredPercent } from './rewards'
 import { MS_PER_TILE, type WandererSave, isSave, newSave, regionFor } from './save'
-import { canMoveOn, canStart, destinationName, moveOn, rumour, routeFrom, travel } from './travel'
+import { canMoveOn, canStart, destinationName, moveOn, nextDestinationName, rumour, routeFrom, setDestination, setNext, travel } from './travel'
 import { type View, centerOn, clampView, minZoom, zoomAt } from './viewport'
 
 const WORLD_ID = 'wanderer'
@@ -77,6 +77,9 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
   const [focus, setFocus] = useState<string>()
   const [controlsOpen, setControlsOpen] = useState(false) // only collapsible on touch/narrow screens, see styles.css
   const active = hover ?? focus
+  // Choosing the stop after the destination: until then, picking a place on the map queues it instead of heading there.
+  const [pickingNext, setPickingNext] = useState(false)
+  const picking = pickingNext && !readOnly && !!save.destination
   const ready = !!view // canvases only mount once the view exists
   const sizeRef = useRef(size)
   sizeRef.current = size
@@ -86,6 +89,11 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
   const gesture = useRef({ moved: 0, pinch: 0, pointers: new Map<number, { x: number; y: number }>() })
 
   const isExplored = (p: { x: number; y: number }) => save.explored[tileIndex(p.x, p.y)] === '1'
+  // Walking on from the destination: its own distances, with no spare time taken off.
+  const target = region.pois.find((p) => p.id === save.destination)
+  const distOn = useMemo(() => target && distances(region, target), [region, target])
+  const isOnward = (id: string) => !!target && id !== target.id && (picking || id === save.next)
+  const onwardMs = (p: { x: number; y: number }) => (distOn?.[tileIndex(p.x, p.y)] ?? 0) * MS_PER_TILE
   const eta = (steps: number) => Math.max(0, steps * MS_PER_TILE - (save.carryMs ?? 0))
   const pois = region.pois.map((poi) => ({ poi, steps: dist[tileIndex(poi.x, poi.y)] }))
   const exploredPct = exploredPercent(save.explored)
@@ -180,14 +188,15 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
 
   const routes = useMemo(() => {
     const out: { path: { x: number; y: number }[]; color: string; alpha: number }[] = []
-    const target = region.pois.find((p) => p.id === save.destination)
     if (target) out.push({ path: routeFrom(region, save.position, target), color: '#f2b880', alpha: 0.95 })
+    const onward = target && region.pois.find((p) => p.id === save.next)
+    if (onward) out.push({ path: routeFrom(region, target, onward), color: '#f2b880', alpha: 0.5 })
     const peek = region.pois.find((p) => p.id === active)
-    if (peek && peek.id !== save.destination && dist[tileIndex(peek.x, peek.y)] > 0) {
-      out.push({ path: routeFrom(region, save.position, peek), color: '#f3ece0', alpha: 0.6 })
+    if (peek && peek.id !== save.destination && peek.id !== save.next && dist[tileIndex(peek.x, peek.y)] > 0) {
+      out.push({ path: routeFrom(region, picking && target ? target : save.position, peek), color: '#f3ece0', alpha: 0.6 })
     }
     return out
-  }, [region, save.position, save.destination, active, dist])
+  }, [region, save.position, target, save.next, active, dist, picking])
   useEffect(() => {
     const ctx = overlay.current?.getContext('2d')
     if (ctx) drawOverlay(ctx, save.position, routes, paletteFor(save).map)
@@ -257,6 +266,7 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
     gesture.current.pinch = 0
   }
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape' && picking) return setPickingNext(false)
     // Leave Ctrl/Cmd + and − to the browser's own page zoom.
     if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return
     const keys: Record<string, () => unknown> = {
@@ -300,21 +310,27 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
 
         {view && size && pois.map(({ poi, steps }) => {
           const known = isExplored(poi)
-          const target = save.destination === poi.id
+          const isTarget = save.destination === poi.id
+          const isNext = !isTarget && save.next === poi.id
+          const away = isOnward(poi.id) ? `${isNext ? 'next stop, ' : ''}about ${duration(onwardMs(poi))} on from ${cap(destinationName(save) ?? '')}` : `about ${duration(eta(steps))}`
           const name = known ? poi.name : cap(rumour(poi.biome))
           return (
             <button
               key={poi.id}
-              className={`poi ${known ? 'known' : 'rumour'}${target ? ' is-target' : ''}`}
+              className={`poi ${known ? 'known' : 'rumour'}${isTarget ? ' is-target' : ''}${isNext ? ' is-next' : ''}`}
               style={pos(poi)}
               // Where you stand stays focusable (aria-disabled), so keyboard users can find it too.
               disabled={steps < 0}
               aria-disabled={steps === 0 || undefined}
-              aria-pressed={readOnly ? undefined : target}
-              aria-label={steps > 0 ? `${name}, about ${duration(eta(steps))}` : steps === 0 ? `${name}, you are here` : `${name}, out of reach`}
+              aria-pressed={readOnly ? undefined : picking ? isNext : isTarget}
+              aria-label={steps > 0 ? `${name}, ${away}` : steps === 0 ? `${name}, you are here` : `${name}, out of reach`}
               onClick={(e) => {
                 // A keyboard click (detail 0) is never the tail of a drag.
-                if (!readOnly && steps > 0 && (e.detail === 0 || gesture.current.moved <= 5)) saveWorld(WORLD_ID, { ...save, destination: target ? undefined : poi.id })
+                if (readOnly || steps <= 0 || (e.detail !== 0 && gesture.current.moved > 5)) return
+                if (!picking) return saveWorld(WORLD_ID, setDestination(save, isTarget ? undefined : poi.id))
+                if (isTarget) return
+                saveWorld(WORLD_ID, setNext(save, poi.id))
+                setPickingNext(false)
               }}
               // Mouse only: a tap would leave the preview stuck on until the next tap elsewhere.
               onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(poi.id)}
@@ -342,9 +358,11 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
           >
             <strong>{isExplored(tip.poi) ? tip.poi.name : `${cap(rumour(tip.poi.biome))}…`}</strong>
             {isExplored(tip.poi) && <span className="muted small tip-tale">{tale(tip.poi.type, tip.poi.id, region.character)}</span>}
-            <span>~{duration(eta(tip.steps))} away</span>
+            <span>{isOnward(tip.poi.id) ? `~${duration(onwardMs(tip.poi))} on from the first stop` : `~${duration(eta(tip.steps))} away`}</span>
             <span className="muted small">
-              {save.destination === tip.poi.id ? (readOnly ? 'Heading here' : `Heading here · ${press()} to clear`) : readOnly ? '' : cap(`${press()} to head there`)}
+              {picking ? (tip.poi.id === save.destination ? 'Heading here first' : cap(`${press()} to go here next`))
+                : save.next === tip.poi.id ? (readOnly ? 'Next stop' : `Next stop · ${press()} to go here first`)
+                : save.destination === tip.poi.id ? (readOnly ? 'Heading here' : `Heading here · ${press()} to clear`) : readOnly ? '' : cap(`${press()} to head there`)}
             </span>
           </div>
         )}
@@ -370,8 +388,21 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
         <div className="map-status">
           {canStart(save) ? (
             <>
-              <span className="status-text"><span className="status-label">Destination</span><strong>{cap(destinationName(save) ?? "")}</strong></span>
-              {onStart && <button className="primary" onClick={onStart}>Start session</button>}
+              <span className="status-text" aria-live="polite">
+                <span className="status-label">{picking ? 'Next stop' : 'Destination'}</span>
+                {picking
+                  ? <span className="muted">Choose where to go after {destinationName(save)}.</span>
+                  : <strong>{cap(destinationName(save) ?? '')}</strong>}
+                {!picking && save.next && <span className="muted small">then on to {nextDestinationName(save)}</span>}
+              </span>
+              {/* One button throughout, so the keyboard stays on it as its meaning changes. */}
+              <button
+                className="text status-next"
+                onClick={() => (picking ? setPickingNext(false) : save.next ? saveWorld(WORLD_ID, setNext(save, undefined)) : setPickingNext(true))}
+              >
+                {picking ? 'Cancel' : save.next ? 'Clear next stop' : 'Add next stop'}
+              </button>
+              {!picking && onStart && <button className="primary" onClick={onStart}>Start session</button>}
             </>
           ) : (
             <span className="status-text"><span className="status-label">Destination</span><span className="muted">Choose a place on the map to head for.</span></span>

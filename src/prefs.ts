@@ -21,10 +21,13 @@ export interface Prefs {
   categoryId?: string
   duration: DurationPref
   volume: Volume
-  /** Chime, and notify when the tab is hidden, when an "Until I arrive" session gets there. Opt-in. */
+  /** Chime, and notify when the tab is hidden, when a session's time is up or an "Until I arrive" one gets there. Opt-in. */
   arrivalAlert: boolean
   /** End of the week (its following Monday) whose recap was dismissed on Home. */
   recapDismissed?: number
+  /** When a save file was last exported, and when Home's backup reminder was last dismissed. */
+  lastExportAt?: number
+  backupDismissedAt?: number
 }
 
 export const DEFAULT_VOLUME: Volume = { master: 0, ambience: 1, footsteps: 1 }
@@ -41,6 +44,8 @@ function normalizeVolume(value: unknown): Volume {
   }
 }
 
+const time = (key: 'recapDismissed' | 'lastExportAt' | 'backupDismissedAt', v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? { [key]: v } : {})
+
 const MOTIONS: Motion[] = ['system', 'reduce', 'full']
 
 /** Reads prefs from anything (an old save, an imported file) and falls back to the default for each bad field. */
@@ -53,6 +58,8 @@ export function normalizePrefs(value: unknown): Prefs {
     duration: duration === 'goal' || duration === 'open' || PRESETS.includes(duration as (typeof PRESETS)[number]) ? (duration as DurationPref) : DEFAULT_PREFS.duration,
     volume: normalizeVolume(v.volume),
     arrivalAlert: v.arrivalAlert === true,
-    ...(typeof v.recapDismissed === 'number' && Number.isFinite(v.recapDismissed) && { recapDismissed: v.recapDismissed }),
+    ...time('recapDismissed', v.recapDismissed),
+    ...time('lastExportAt', v.lastExportAt),
+    ...time('backupDismissedAt', v.backupDismissedAt),
   }
 }

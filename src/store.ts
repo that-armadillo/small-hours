@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { STORE_VERSION, migrate } from './migrate'
+import { MAX_LOGGED_MIN } from './history'
 import { DEFAULT_PREFS, type Prefs, type Volume, normalizePrefs } from './prefs'
 import * as engine from './session/engine'
 import type { ActiveSession, CompletedSession, StartOptions } from './session/engine'
@@ -49,6 +50,8 @@ interface Actions {
   finish(): CompletedSession | undefined
   /** Puts a just-finished session back. Refuses (false) if anything has happened since. */
   undoFinish(u: FinishUndo): boolean
+  /** Adds a session that was never timed. It belongs to no world (`worldId` is empty), so no world is credited. */
+  logSession(s: Pick<CompletedSession, 'categoryId' | 'description' | 'endedAt' | 'creditedMs'>): void
   updateSession(id: string, edit: SessionEdit): void
   removeSession(id: string): void
   moveCategory(id: string, toIndex: number): void
@@ -123,13 +126,22 @@ export const useStore = create<Data & Actions>()(
           })
           return true
         },
+        logSession: ({ categoryId, description, endedAt, creditedMs }) => {
+          const end = Math.min(endedAt, Date.now())
+          const ms = Math.min(creditedMs, MAX_LOGGED_MIN * 60_000)
+          if (!Number.isFinite(end) || !(ms > 0)) return
+          const s: CompletedSession = { id: crypto.randomUUID(), categoryId, ...(description && { description }), worldId: '', startedAt: end - ms, endedAt: end, creditedMs: ms }
+          set((st) => ({ sessions: [...st.sessions, s].sort((a, b) => a.endedAt - b.endedAt) }))
+        },
         updateSession: (id, edit) =>
           set((s) => ({
             sessions: s.sessions.map((x) => {
               if (x.id !== id) return x
               const next = { ...x, ...edit }
+              // A logged session has no real span, only the length it was given, so the start follows the length.
+              if (!x.worldId) next.startedAt = x.endedAt - Math.min(next.creditedMs, MAX_LOGGED_MIN * 60_000)
               // Credited time can only shrink to what the session's wall-clock span allows.
-              next.creditedMs = Math.max(0, Math.min(next.creditedMs, x.endedAt - x.startedAt))
+              next.creditedMs = Math.max(0, Math.min(next.creditedMs, next.endedAt - next.startedAt))
               if (!next.description) delete next.description
               return next
             }),
@@ -143,7 +155,7 @@ export const useStore = create<Data & Actions>()(
             list.splice(Math.max(0, Math.min(to, list.length)), 0, item)
             return { categories: list }
           }),
-        resetAll: () => set((s) => ({ categories: defaultCategories, sessions: [], active: undefined, worldSaves: {}, prefs: { ...s.prefs, categoryId: undefined, recapDismissed: undefined } })),
+        resetAll: () => set((s) => ({ categories: defaultCategories, sessions: [], active: undefined, worldSaves: {}, prefs: { ...s.prefs, categoryId: undefined, recapDismissed: undefined, backupDismissedAt: undefined } })),
         importSave: (data) => set({ ...data, active: undefined }),
         saveWorld: (id, save) => set((s) => ({ worldSaves: { ...s.worldSaves, [id]: save } })),
         setVolume: (patch) => set((s) => ({ prefs: { ...s.prefs, volume: { ...s.prefs.volume, ...patch } } })),
@@ -183,7 +195,9 @@ export const useStore = create<Data & Actions>()(
       // persist merges shallowly, so a saved `prefs` from before a new field would replace the defaults wholesale.
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Data>
-        return { ...current, ...p, prefs: normalizePrefs(p.prefs) }
+        // JSON drops an undefined `active`, so take it as read: a session another tab finished must not linger here,
+        // or this tab's heartbeat would write it back.
+        return { ...current, ...p, active: p.active, prefs: normalizePrefs(p.prefs) }
       },
     },
   ),

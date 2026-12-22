@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { dateText, duration } from '../components'
+import { ActivityChips, dateText, duration } from '../components'
+import { MAX_LOGGED_MIN } from '../history'
 import type { CompletedSession } from '../session/engine'
 import { useStore } from '../store'
 
@@ -12,7 +13,9 @@ export function EditSession({ session, onClose }: { session: CompletedSession; o
   const categories = all.filter((c) => !c.archived || c.id === session.categoryId)
   const [categoryId, setCategoryId] = useState(session.categoryId)
   const [description, setDescription] = useState(session.description ?? '')
-  const maxMin = Math.max(1, Math.ceil((session.endedAt - session.startedAt) / 60_000))
+  // Logged by hand: no timed span to stay within, and no journey behind it.
+  const logged = !session.worldId
+  const maxMin = logged ? MAX_LOGGED_MIN : Math.max(1, Math.ceil((session.endedAt - session.startedAt) / 60_000))
   const [text, setText] = useState(String(Math.round(session.creditedMs / 60_000)))
   const minutes = Math.min(maxMin, Math.max(0, Math.round(Number(text)) || 0))
   const [confirming, setConfirming] = useState(false)
@@ -61,14 +64,7 @@ export function EditSession({ session, onClose }: { session: CompletedSession; o
         >
           <fieldset>
             <legend>Activity</legend>
-            <div className="chips">
-              {[{ id: undefined, name: 'None' }, ...categories].map((c) => (
-                <label key={c.id ?? 'none'} className="chip">
-                  <input type="radio" name="edit-category" checked={categoryId === c.id} onChange={() => setCategoryId(c.id)} />
-                  {c.name}
-                </label>
-              ))}
-            </div>
+            <ActivityChips name="edit-category" categories={categories} value={categoryId} onChange={setCategoryId} />
           </fieldset>
           <label className="field">
             <span>Note <span className="muted">(optional)</span></span>
@@ -84,9 +80,9 @@ export function EditSession({ session, onClose }: { session: CompletedSession; o
               onChange={(e) => setText(e.target.value)}
               onBlur={() => setText(String(minutes))}
             />
-            <span>minutes (up to {maxMin})</span>
+            <span>minutes{!logged && ` (up to ${maxMin})`}</span>
           </label>
-          <p className="muted small">Shortening a session changes your totals only; the journey it walked stays.</p>
+          {!logged && <p className="muted small">Shortening a session changes your totals only; the journey it walked stays.</p>}
           <div className="actions">
             <button type="button" className="text danger-text" onClick={() => setConfirming(true)}>Remove…</button>
             <button type="button" onClick={onClose}>Cancel</button>

@@ -680,6 +680,8 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
 
   let viewW = W
   let landmarkX = 0
+  /** How far the ground has moved since setting off again, so a landmark left behind goes with it. */
+  let leftBehind = 0
   const layout = () => {
     const s = app.screen.height / H
     viewW = app.screen.width / s
@@ -723,10 +725,11 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
       }
     }
     if (state.arrived && state.landmark) buildFor(state.landmark)
+    leftBehind = state.arrived ? 0 : leftBehind + speed * dt
     for (const l of landmarks) {
       const target = state.arrived && state.landmark === l.type ? 1 : 0
       fade(l.g, target && l.g.alpha > 0.99 ? 1 : l.g.alpha + (target - l.g.alpha) * (first ? 1 : Math.min(1, dt)))
-      l.g.x = landmarkX + speed / 2 // what is left of the slowing down, so it comes to rest together with the ground
+      l.g.x = landmarkX - leftBehind + (state.arrived ? speed / 2 : 0) // what is left of the slowing down, so it comes to rest together with the ground
     }
     // Moving figure bobs and swings its legs; a resting one sits down with its legs stretched out in front.
     const resting = state.mode === 'rest'

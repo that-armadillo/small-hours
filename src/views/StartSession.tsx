@@ -16,6 +16,7 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
   const goalMs = world.suggestedMs?.(save)
   const allowed = startAllowed(world, save)
   const destination = world.destinationName?.(save)
+  const nextStop = world.nextDestinationName?.(save)
   const [duration, setDuration] = useState<number | 'open' | 'custom' | 'goal'>(
     prefs.duration === 'goal' ? (goalMs !== undefined ? 'goal' : 'open') : prefs.duration,
   )
@@ -52,7 +53,7 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
     <div className="start">
       <button className="text back" onClick={onCancel}>← {world.name}</button>
       <h2 className="start-title">Start a session</h2>
-      {destination && <p className="start-destination">Heading to <strong>{destination}</strong></p>}
+      {destination && <p className="start-destination">Heading to <strong>{destination}</strong>{nextStop && <>, then <strong>{nextStop}</strong></>}</p>}
 
       <fieldset>
         <legend>Activity</legend>

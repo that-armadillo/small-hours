@@ -24,8 +24,25 @@ export function routeFrom(region: Region, from: Point, to: PointOfInterest): Poi
   return path
 }
 
+/** The places the traveler is bound for, in order: the destination, then the stop queued after it. */
+function stopsOf(region: Region, save: Pick<WandererSave, 'destination' | 'next'>): PointOfInterest[] {
+  const ids = [...new Set([save.destination, save.next])]
+  return ids.flatMap((id) => region.pois.find((p) => p.id === id) ?? [])
+}
+
+/** Heads for a place. Clearing the destination moves the queued stop up; picking the queued stop itself empties the queue. */
+export function setDestination(save: WandererSave, id: string | undefined): WandererSave {
+  if (id === undefined) return { ...save, destination: save.next, next: undefined }
+  return { ...save, destination: id, next: save.next === id ? undefined : save.next }
+}
+
+/** Queues (or clears) the stop after the destination. Needs a destination, and can't be the same place. */
+export function setNext(save: WandererSave, id: string | undefined): WandererSave {
+  return !save.destination || id === save.destination ? save : { ...save, next: id }
+}
+
 /**
- * Spends a finished session's time on steps toward the destination, one tile per MS_PER_TILE.
+ * Spends a finished session's time on steps toward the destination, then toward the queued stop, one tile per MS_PER_TILE.
  * Pure: the same save and session always give the same result.
  */
 export function travel(save: WandererSave, session: Pick<CompletedSession, 'id' | 'creditedMs'> & { endedAt?: number }): { save: WandererSave; events: string[] } {
@@ -33,37 +50,46 @@ export function travel(save: WandererSave, session: Pick<CompletedSession, 'id' 
   const total = (save.carryMs ?? 0) + session.creditedMs
   const base = { ...save, lastSessionId: session.id }
   const region = regionFor(save)
-  const poi = region.pois.find((p) => p.id === save.destination)
+  const stops = stopsOf(region, save)
   // Without a destination the time is banked for the next one.
-  if (!poi) return { save: { ...base, destination: undefined, carryMs: total }, events: [] }
+  if (!stops.length) return { save: { ...base, destination: undefined, next: undefined, carryMs: total }, events: [] }
 
-  const path = routeFrom(region, save.position, poi)
-  const taken = Math.min(path.length, Math.floor(total / MS_PER_TILE))
-  let explored = save.explored
-  for (const p of path.slice(0, taken)) explored = reveal(explored, p)
-  const { x, y } = taken ? path[taken - 1] : save.position
-
-  const arrived = taken === path.length
-  const events = taken ? [`Your traveler walked ${taken} ${taken === 1 ? 'tile' : 'tiles'}.`] : []
-  if (arrived) {
+  // A session already in the journal has had its arrivals written, even if lastSessionId has moved on.
+  const recorded = save.journal?.some((e) => e.sessionId === session.id)
+  let { position, explored, journal } = save
+  let left = total
+  let walked = 0
+  let reached = 0
+  const events: string[] = []
+  for (const poi of stops) {
+    const path = routeFrom(region, position, poi)
+    const taken = Math.min(path.length, Math.floor(left / MS_PER_TILE))
+    for (const p of path.slice(0, taken)) explored = reveal(explored, p)
+    if (taken) position = { x: path[taken - 1].x, y: path[taken - 1].y }
+    left -= taken * MS_PER_TILE
+    walked += taken
+    if (taken < path.length) {
+      // Say how the trip stands, so a short session still shows where it got the traveler.
+      const known = explored[tileIndex(poi.x, poi.y)] === '1'
+      events.push(`About ${duration((path.length - taken) * MS_PER_TILE - left)} of walking left to ${known ? poi.name : rumour(poi.biome)}.`)
+      break
+    }
+    reached++
     events.push(`You reached ${poi.name}.`)
     const happening = wayside(session.id, poi.id)
     if (happening) events.push(happening)
+    if (!recorded) journal = recordArrival(journal, poi, session)
   }
-  else {
-    // Say how the trip stands, so a short session still shows where it got the traveler.
-    const known = explored[tileIndex(poi.x, poi.y)] === '1'
-    const leftMs = path.length * MS_PER_TILE - total
-    events.push(`About ${duration(leftMs)} of walking left to ${known ? poi.name : rumour(poi.biome)}.`)
-  }
+  if (walked) events.unshift(`Your traveler walked ${walked} ${walked === 1 ? 'tile' : 'tiles'}.`)
   const next: WandererSave = {
     ...base,
-    position: { x, y },
+    position,
     explored,
-    destination: arrived ? undefined : poi.id,
-    // Unspent steps (after arriving) go back into the pot.
-    carryMs: total - taken * MS_PER_TILE,
-    journal: arrived ? recordArrival(save.journal, poi, session) : save.journal,
+    destination: stops[reached]?.id,
+    next: stops[reached + 1]?.id,
+    // Unspent steps (after the last stop) go back into the pot.
+    carryMs: left,
+    journal,
   }
   return { save: next, events: [...events, ...rewardEvents(save, next)] }
 }
@@ -79,10 +105,16 @@ export interface Journey {
   nearWater: boolean
   /** Present while a destination is set, including the moment it is reached. */
   destination?: { id: string; name: string; known: boolean; type: PoiType; biome: Biome }
+  /** Standing at `destination`. With another stop queued this lasts until the first step onward, about a minute. */
   arrived: boolean
-  /** Tiles walked so far, and the length of the whole trip from the saved position. */
+  /** Tiles walked so far, and the length of the whole walk to `destination` from the saved position or the stop before it. */
   stepsTaken: number
   totalSteps: number
+  /** Stops reached so far this session, and the latest of them. */
+  arrivals: number
+  reached?: PointOfInterest
+  /** The stop after `destination`, as it should be shown. */
+  next?: string
 }
 
 const WATER_HEARD = 2
@@ -102,18 +134,28 @@ export function previewJourney(save: WandererSave, creditedMs: number): Journey 
   const out = travel(save, { id: 'preview', creditedMs }).save
   const biome = region.tiles[tileIndex(out.position.x, out.position.y)] as Biome
   const near = nearWater(region, out.position)
-  const poi = region.pois.find((p) => p.id === save.destination)
-  if (!poi) return { biome, nearWater: near, arrived: false, stepsTaken: 0, totalSteps: 0 }
+  const stops = stopsOf(region, save)
+  if (!stops.length) return { biome, nearWater: near, arrived: false, stepsTaken: 0, totalSteps: 0, arrivals: 0 }
+  const arrivals = stops.length - stopsOf(region, out).length
+  const reached: PointOfInterest | undefined = stops[arrivals - 1]
+  const arrived = !!reached && reached.x === out.position.x && reached.y === out.position.y
+  const leg = arrived ? arrivals - 1 : arrivals
+  const poi = stops[leg]
   const dist = distances(region, poi)
   const at = (p: Point) => dist[tileIndex(p.x, p.y)]
-  const totalSteps = at(save.position)
+  const totalSteps = at(leg > 0 ? stops[leg - 1] : save.position)
+  const known = (p: Point) => out.explored[tileIndex(p.x, p.y)] === '1'
+  const next = stops[leg + 1]
   return {
     biome,
     nearWater: near,
-    destination: { id: poi.id, name: poi.name, known: out.explored[tileIndex(poi.x, poi.y)] === '1', type: poi.type, biome: poi.biome },
-    arrived: at(out.position) === 0,
+    destination: { id: poi.id, name: poi.name, known: known(poi), type: poi.type, biome: poi.biome },
+    arrived,
     stepsTaken: totalSteps - at(out.position),
     totalSteps,
+    arrivals,
+    reached,
+    next: next && (known(next) ? next.name : rumour(next.biome)),
   }
 }
 
@@ -141,12 +183,15 @@ const RUMOURS: Record<Biome, string> = {
 /** How an unexplored place is described, on the map and wherever it is the destination. */
 export const rumour = (biome: Biome) => RUMOURS[biome]
 
-/** Name of the chosen destination; unexplored places stay a mystery, as on the map. */
-export function destinationName(save: unknown): string | undefined {
-  if (!isSave(save)) return undefined
-  const poi = regionFor(save).pois.find((p) => p.id === save.destination)
+/** Name of a place on this save's map; unexplored places stay a mystery, as on the map. */
+function placeName(save: unknown, which: 'destination' | 'next'): string | undefined {
+  if (!isSave(save) || !save[which]) return undefined
+  const poi = regionFor(save).pois.find((p) => p.id === save[which])
   return poi && (save.explored[tileIndex(poi.x, poi.y)] === '1' ? poi.name : rumour(poi.biome))
 }
+export const destinationName = (save: unknown) => placeName(save, 'destination')
+/** Name of the stop queued after the destination. */
+export const nextDestinationName = (save: unknown) => placeName(save, 'next')
 
 /**
  * Home's weekly recap lines. Distance is credited time at one tile a minute, so it is "about": time with no
@@ -168,7 +213,7 @@ export const canMoveOn = (save: WandererSave) => exploredPercent(save.explored) 
 
 /**
  * Leaves the current region for a freshly generated one. Journal, keepsakes and spare time carry over;
- * only the map, position and destination start again. There is no way back.
+ * only the map, position, destination and queued stop start again. There is no way back.
  * The new region is built by the current generator (GEN_VERSION), so older saves meet new kinds of place
  * from their next region on; the one they are in never changes.
  */
@@ -185,5 +230,6 @@ export function moveOn(save: WandererSave): WandererSave {
     position: next.start,
     explored: startMask(next.start),
     destination: undefined,
+    next: undefined,
   }
 }

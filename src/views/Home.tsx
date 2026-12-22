@@ -1,4 +1,6 @@
 import { duration, totalMs, useCategoryName } from '../components'
+import { backupDue, unsavedSessions } from '../backup'
+import { downloadSave } from '../downloadSave'
 import { describeStart, sameAsLast } from '../quickStart'
 import { showRecap, weekRecap } from '../recap'
 import { useStore } from '../store'
@@ -21,7 +23,7 @@ export function Home({ onOpenWorld, onStartWorld }: Props) {
   const sessions = useStore((s) => s.sessions)
   const saves = useStore((s) => s.worldSaves)
   // The world played most recently, if it has a save to come back to.
-  const lastWorldId = sessions.at(-1)?.worldId
+  const lastWorldId = sessions.filter((s) => s.worldId).at(-1)?.worldId
   const resume = worlds.find((w) => w.playable && saves[w.id] !== undefined && (w.id === lastWorldId || w.destinationName?.(saves[w.id])))
 
   return (
@@ -40,6 +42,8 @@ export function Home({ onOpenWorld, onStartWorld }: Props) {
       <Recap />
 
       {resume && <Continue world={resume} save={saves[resume.id]} onOpen={() => onOpenWorld(resume.id)} onStart={() => onStartWorld(resume.id)} />}
+
+      <Backup />
 
       <section>
         <h2 className="eyebrow">{resume ? 'All worlds' : 'Choose a world'}</h2>
@@ -103,6 +107,26 @@ function Recap() {
           {worldLines.map((l) => <li key={l.key}>{l.world}: {l.line}</li>)}
         </ul>
       )}
+    </section>
+  )
+}
+
+/** Now and then, a reminder that progress lives in this browser only. One export or dismissal quiets it for a month. */
+function Backup() {
+  const sessions = useStore((s) => s.sessions)
+  const prefs = useStore((s) => s.prefs)
+  const setPrefs = useStore((s) => s.setPrefs)
+  if (!backupDue(sessions, prefs, Date.now())) return null
+  return (
+    <section className="card backup" aria-labelledby="backup-title">
+      <div>
+        <p className="eyebrow" id="backup-title">Keep a copy</p>
+        <span className="muted">{unsavedSessions(sessions, prefs.lastExportAt)} sessions are saved only in this browser. An export keeps them safe.</span>
+      </div>
+      <div className="continue-actions">
+        <button className="text" onClick={() => setPrefs({ backupDismissedAt: Date.now() })}>Not now</button>
+        <button onClick={downloadSave}>Export save</button>
+      </div>
     </section>
   )
 }

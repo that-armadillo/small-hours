@@ -28,7 +28,7 @@ h2 { font-size: 1.05rem; color: var(--muted); margin: 0 0 0.75rem; }
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
 
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 button {
   border: 1px solid var(--line);
   background: var(--surface-2);
@@ -410,7 +410,7 @@ button.text.back { margin: 0 0 0.75rem -0.5rem; }
 .arrival-card .eyebrow { margin: 0; color: var(--accent); font-size: 0.75rem; }
 .arrival-card strong { font-size: 1.3rem; font-weight: 600; }
 .arrival-card .muted { font-size: 0.9rem; font-style: italic; }
-@media (max-width: 900px) { .arrival-card { top: 4.75rem; } } /* below the HUD */
+@media (max-width: 900px) { .arrival-card ~ .hud { display: none; } } /* the card takes the HUD's place for its few seconds */
 @media (max-height: 560px) { .arrival-card { top: auto; bottom: 5.5rem; } } /* no room above the timer */
 @keyframes arrival { 0% { opacity: 0; transform: translate(-50%, 10px); } 8%, 85% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
 /* When the planned time is reached the ring glows once. */
@@ -517,3 +517,20 @@ button.text.danger-text { color: #f3b5b5; margin-right: auto; }
   background: rgb(58 34 44 / 0.96); border: 1px solid #a5525a; border-radius: var(--radius); box-shadow: var(--shadow); color: var(--text); }
 .storage-warning p { margin: 0; flex: 1; font-size: 0.92rem; line-height: 1.4; }
 .storage-warning button { flex: none; }
+
+/* History: log button beside the heading, then a filter row. */
+.history-head { justify-content: space-between; }
+.history-filter { display: flex; gap: 0.5rem; }
+.history-filter input { flex: 1; min-width: 0; }
+select { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0.5rem 0.75rem; max-width: 50%; }
+.history-found { margin: 0.6rem 0; }
+.history-found:empty { margin: 0 0 1rem; }
+input[type='datetime-local'], input[type='search'] { color-scheme: dark; }
+
+/* The stop queued after the destination: a lighter ring than the destination's. */
+.poi.is-next .poi-dot { box-shadow: 0 0 0 2px #1a1930, 0 0 0 4px rgb(242 184 128 / 0.55); }
+.map-status .status-text { flex: 1; }
+.map-status .status-next { flex: none; }
+
+.backup { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 2.5rem; }
+.backup .eyebrow { margin-bottom: 0.3rem; }
