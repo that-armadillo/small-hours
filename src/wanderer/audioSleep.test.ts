@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { DAY_MS, daylight, weatherAt } from './atmosphere'
 import { Biome } from './generate'
 
-/** Any audio node or param: every method returns another one, so graphs can be wired up without a sound card. */
-const node = (): unknown => new Proxy({}, { get: (t, k) => (k in t ? Reflect.get(t, k) : (k === 'connect' ? (n: unknown) => n : Object.assign(() => node(), { value: 0, setTargetAtTime() {} }))), set: Reflect.set })
+/** Any audio node, param or method: calling it or reading from it gives another one, so every sound can be wired up. */
+const node = (): unknown =>
+  new Proxy(() => {}, { get: (_, k) => (k === 'connect' ? (to: unknown) => to : node()), set: () => true, apply: () => node() })
 
 let made: FakeContext[] = []
 class FakeContext {
@@ -14,7 +16,7 @@ class FakeContext {
   constructor() { made.push(this) }
   createBuffer = () => ({ getChannelData: () => new Float32Array(20) })
   createGain = node.bind(null)
-  createOscillator = node.bind(null)
+  createOscillator = vi.fn(node)
   createBufferSource = node.bind(null)
   createBiquadFilter = node.bind(null)
   suspend = async () => { this.state = 'suspended' }
@@ -24,12 +26,19 @@ class FakeContext {
 beforeEach(() => {
   made = []
   vi.useFakeTimers()
+  // Wildlife depends on the clock and on chance: pin both to a clear noon where a bird sings every second.
+  let noon = DAY_MS / 2
+  while (weatherAt(noon) !== 'clear' || weatherAt(noon + 30_000) !== 'clear') noon += DAY_MS
+  vi.setSystemTime(noon)
+  expect(daylight(noon)).toBe(1)
+  vi.spyOn(Math, 'random').mockReturnValue(0)
   vi.resetModules()
   vi.stubGlobal('AudioContext', FakeContext)
 })
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 it('suspends audio when muted or finished, and wakes it when sound comes back', async () => {
@@ -39,7 +48,9 @@ it('suspends audio when muted or finished, and wakes it when sound comes back', 
   const at = (master: number) => s.update({ volume: { master, ambience: 1, footsteps: 1 }, biome: Biome.Grass, mode: 'rest' })
   at(1)
   expect(made).toHaveLength(1)
+  const before = made[0].createOscillator.mock.calls.length
   vi.advanceTimersByTime(10_000)
+  expect(made[0].createOscillator.mock.calls.length).toBeGreaterThan(before) // birds really sang
   expect(made[0].state).toBe('running')
   at(0)
   vi.advanceTimersByTime(5000)
