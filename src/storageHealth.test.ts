@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { safeStorage, storageFailing, subscribeStorage } from './storageHealth'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { askToPersist, safeStorage, storageFailing, storagePersisted, subscribeStorage } from './storageHealth'
 
 const memory = () => {
   const data = new Map<string, string>()
@@ -39,5 +39,32 @@ describe('safeStorage', () => {
     expect(store.getItem('k')).toBeNull()
     expect(storageFailing()).toBe(true)
     expect(() => store.removeItem('k')).not.toThrow()
+  })
+})
+
+describe('askToPersist', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const stub = (persisted: boolean) => {
+    const persist = vi.fn(async () => true)
+    vi.stubGlobal('navigator', { storage: { persisted: async () => persisted, persist } })
+    return persist
+  }
+
+  it('asks after the first session, then every tenth', async () => {
+    const persist = stub(false)
+    for (let n = 1; n <= 21; n++) await askToPersist(n)
+    expect(persist).toHaveBeenCalledTimes(3)
+  })
+
+  it('does not ask again once granted', async () => {
+    const persist = stub(true)
+    await askToPersist(1)
+    expect(persist).not.toHaveBeenCalled()
+  })
+
+  it('stays quiet where the browser has no such API', async () => {
+    vi.stubGlobal('navigator', {})
+    await expect(askToPersist(1)).resolves.toBeUndefined()
+    expect(await storagePersisted()).toBeUndefined()
   })
 })

@@ -83,7 +83,7 @@ export function ActivityChips({ name, categories, value, onChange }: { name: str
   )
 }
 
-export function AddCategory({ onAdded }: { onAdded?: (id: string) => void }) {
+export function AddCategory({ onAdded, autoFocus }: { onAdded?: (id: string) => void; autoFocus?: boolean }) {
   const addCategory = useStore((s) => s.addCategory)
   const [name, setName] = useState('')
   return (
@@ -96,7 +96,7 @@ export function AddCategory({ onAdded }: { onAdded?: (id: string) => void }) {
         setName('')
       }}
     >
-      <input aria-label="New category name" placeholder="New category…" value={name} onChange={(e) => setName(e.target.value)} />
+      <input autoFocus={autoFocus} aria-label="New category name" placeholder="New category…" value={name} onChange={(e) => setName(e.target.value)} />
       <button type="submit" disabled={!name.trim()}>Add</button>
     </form>
   )

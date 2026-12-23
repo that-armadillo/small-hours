@@ -122,7 +122,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
     // PixiJS is loaded on demand so the rest of the app doesn't pay for it. Until it is ready (or if it fails)
     // the CSS backdrop, tinted for the biome underfoot, stands in for it.
     preloadScene()
-      .then((m) => (dead || !host.current ? undefined : m.createScene(host.current)))
+      .then((m) => (dead || !host.current ? undefined : m.createScene(host.current, () => soundscape.current?.step())))
       .then((s) => {
         if (!s) return
         if (dead) return s.destroy()

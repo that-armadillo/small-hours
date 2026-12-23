@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AddCategory } from '../components'
 import { PRESETS } from '../prefs'
 import { goalMinutes } from '../quickStart'
@@ -11,6 +11,12 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
   const startSession = useStore((s) => s.startSession)
   const prefs = useStore((s) => s.prefs)
   const [categoryId, setCategoryId] = useState(() => categories.find((c) => c.id === prefs.categoryId)?.id)
+  const [adding, setAdding] = useState(false)
+  const addButton = useRef<HTMLButtonElement>(null)
+  const closeAdd = () => {
+    setAdding(false)
+    addButton.current?.focus()
+  }
   const [description, setDescription] = useState('')
   const save = useStore((s) => s.worldSaves[world.id])
   const goalMs = world.suggestedMs?.(save)
@@ -64,8 +70,13 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
               {c.name}
             </label>
           ))}
+          <button ref={addButton} className="chip chip-add" aria-label="Add a category" aria-expanded={adding} onClick={() => setAdding(!adding)}>+ Add</button>
         </div>
-        <AddCategory onAdded={setCategoryId} />
+        {adding && (
+          <div onKeyDown={(e) => e.key === 'Escape' && closeAdd()}>
+            <AddCategory autoFocus onAdded={(id) => (setCategoryId(id), closeAdd())} />
+          </div>
+        )}
       </fieldset>
 
       <label className="field">

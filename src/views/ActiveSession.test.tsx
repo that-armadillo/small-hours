@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { STALE_MS, start } from '../session/engine'
+import { STALE_MS, pause, start } from '../session/engine'
 import { useStore } from '../store'
 import { ActiveSessionView } from './ActiveSession'
 
@@ -86,5 +86,38 @@ describe('session heartbeat', () => {
     const old = T0 - STALE_MS - 60_000
     const { getByRole } = mount(old)
     expect(getByRole('timer').textContent).toBe('00:00')
+  })
+})
+
+describe('session note', () => {
+  afterEach(() => {
+    cleanup()
+    useStore.setState({ active: undefined })
+  })
+
+  it('can be written without pausing the timer', () => {
+    const active = start({ worldId: 'none' }, Date.now())
+    useStore.setState({ active })
+    const view = render(<ActiveSessionView active={active} onFinished={() => {}} />)
+    fireEvent.click(view.getByText('Add a note'))
+    const input = view.getByLabelText('Session note')
+    expect(document.activeElement).toBe(input)
+    fireEvent.change(input, { target: { value: 'chapter two' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    const now = useStore.getState().active!
+    expect(now.description).toBe('chapter two')
+    expect(now.segments).toEqual(active.segments)
+    expect(view.queryByLabelText('Session note')).toBeNull()
+  })
+
+  it('shows the note once while paused, still editable', () => {
+    const now = Date.now()
+    const active = pause(start({ worldId: 'none', description: 'chapter two' }, now), now)
+    useStore.setState({ active })
+    const view = render(<ActiveSessionView active={active} onFinished={() => {}} />)
+    expect(view.getAllByText('chapter two')).toHaveLength(1)
+    expect(view.queryByLabelText('Session note')).toBeNull()
+    fireEvent.click(view.getByText('chapter two'))
+    expect((view.getByLabelText('Session note') as HTMLInputElement).value).toBe('chapter two')
   })
 })

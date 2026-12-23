@@ -33,6 +33,10 @@ export interface PanelProps {
   onStart?: () => void
 }
 
+/** Half the widest map card plus a margin, and the height it needs above a place. */
+const TIP_HALF = 146
+const TIP_ROOM = 200
+
 export function WandererPanel({ readOnly, liveMs, onStart }: PanelProps) {
   const raw = useStore((s) => s.worldSaves[WORLD_ID])
   const saveWorld = useStore((s) => s.saveWorld)
@@ -352,8 +356,8 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
 
         {tip && size && view && tip.steps > 0 && (
           <div
-            className={`map-tip${pos(tip.poi)!.top < 90 ? ' below' : ''}`}
-            style={{ ...pos(tip.poi), left: Math.min(size.w - 110, Math.max(110, pos(tip.poi)!.left)) }}
+            className={`map-tip${pos(tip.poi)!.top < TIP_ROOM ? ' below' : ''}`}
+            style={{ ...pos(tip.poi), left: Math.min(size.w - TIP_HALF, Math.max(TIP_HALF, pos(tip.poi)!.left)) }}
             aria-hidden="true"
           >
             <strong>{isExplored(tip.poi) ? tip.poi.name : `${cap(rumour(tip.poi.biome))}…`}</strong>

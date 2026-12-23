@@ -19,6 +19,8 @@ export interface SoundState {
 }
 export interface Soundscape {
   update(s: SoundState): void
+  /** A foot has just landed in the scene. */
+  step(): void
   /** A short chime for reaching a place. */
   arrive(): void
   /** One soft, low bell when the session's planned time is up. */
@@ -102,8 +104,8 @@ export function footstepProfile(biome: Biome, weather: Weather): FootstepProfile
 
 const audible = (s: SoundState) => s.volume.master > 0
 
-/** Seconds between footfalls. */
-export const STEP_EVERY = { walk: 0.42, stroll: 0.8 } as const
+/** Seconds between footfalls, matching the scene's pace. Only used while the scene isn't reporting its own steps. */
+export const STEP_EVERY = { walk: 0.4, stroll: 0.8 } as const
 
 // Browsers only let audio start after a user gesture, so the context is created on demand once one has happened.
 let ctx: AudioContext | undefined
@@ -184,6 +186,7 @@ export function createSoundscape(): Soundscape {
   let rig: ReturnType<typeof build> | undefined
   let state: SoundState | undefined
   let steps: ReturnType<typeof setInterval> | undefined
+  let lastStep = -Infinity
   let tick: ReturnType<typeof setInterval> | undefined
   // Once destroyed, nothing may rebuild the rig (a late gesture retry would otherwise play on after the scene is gone).
   let dead = false
@@ -432,7 +435,9 @@ export function createSoundscape(): Soundscape {
   const syncSteps = () => {
     clearInterval(steps)
     const every = !state || state.mode === 'rest' || state.mode === 'stand' || !state.volume.footsteps ? 0 : STEP_EVERY[state.mode]
-    steps = state && audible(state) && every ? setInterval(footstep, every * 1000) : undefined
+    // The scene calls `step` as each foot lands. In a hidden tab, or with motion reduced, nothing moves there, so keep time here.
+    const keepTime = () => performance.now() - lastStep > every * 2000 && footstep()
+    steps = state && audible(state) && every ? setInterval(keepTime, every * 1000) : undefined
   }
 
   return {
@@ -479,6 +484,14 @@ export function createSoundscape(): Soundscape {
         }
       } catch {
         // WebAudio unavailable or refused: stay silent.
+      }
+    },
+    step() {
+      lastStep = performance.now()
+      try {
+        if (state && audible(state) && state.volume.footsteps) footstep()
+      } catch {
+        // Silent on failure.
       }
     },
     arrive() {

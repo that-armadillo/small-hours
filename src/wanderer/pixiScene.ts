@@ -2,6 +2,7 @@ import { Application, CanvasSource, Container, Graphics, GraphicsContext, Sprite
 import { Biome, type PoiType, hash, mulberry32 } from './generate'
 import { type Palette, paletteById } from './cosmetics'
 import { FRAMES, PAL } from './sprite'
+import { PX, advance, newGait, stoppingDistance, walkFrame } from './gait'
 import { CAMP_AFTER_MS, DAY_MS, STRIKE_MS, daylight, strikeAt, weatherAt } from './atmosphere'
 
 // Side-scrolling journey scene. Pure presentation: it is told what to show and never touches saves.
@@ -31,7 +32,15 @@ const GROUND = 250
 const FPS = 30
 /** Under reduced motion only slow fades are left to draw. */
 const FPS_REDUCED = 10
-const SPEED = { walk: 60, stroll: 18, stand: 0, rest: 0 } // design units per second
+// Design units per second. Set by the traveler's legs: faster and the feet would blur or slide.
+const SPEED = { walk: 30, stroll: 15, stand: 0, rest: 0 }
+
+/** Seconds in profile before turning to face us, getting down to sit (or up), and cheering at a landmark. */
+const TURN_S = 0.22
+const SIT_S = 0.35
+const CHEER_S = 2.5
+const HOPS_S = 1.1
+const BLINK_EVERY_S = 4.3
 
 type Kind = 'hills' | 'peaks' | 'trees' | 'bushes' | 'rocks' | 'flat'
 interface Layer {
@@ -211,6 +220,9 @@ function buildSet(layers: Layer[], seed: number): BiomeSet {
   return { c, parts, alpha: 0 }
 }
 
+/** `v` brought into 0…size, for negative values too. */
+const wrap = (v: number, size: number) => ((v % size) + size) % size
+
 /** Sets alpha and drops invisible things from rendering: Pixi still draws objects whose alpha is 0. */
 const fade = (c: Container, alpha: number) => {
   c.alpha = alpha
@@ -227,10 +239,6 @@ const block = (w: number, h: number, color: number, alpha = 1) => {
   return s
 }
 
-// Pixel-art traveler: each frame is a char map, anchored at its feet. Front-facing, pack peeking out on the left.
-const PX = 1.5
-const WALK = ['a', 'p1', 'b', 'p2']
-
 function buildFrame(rows: string[], pal: Record<string, number>) {
   const g = new Graphics()
   rows.forEach((row, y) => {
@@ -240,6 +248,7 @@ function buildFrame(rows: string[], pal: Record<string, number>) {
     }
   })
   g.x = -8 * PX
+  g.visible = false // `show` turns on the one wanted
   return g
 }
 
@@ -249,6 +258,7 @@ function buildTraveler() {
   let current = 'idle'
   /** Shows exactly one frame. */
   const show = (name: string) => {
+    if (name === current && frames[name]?.visible) return
     current = name
     for (const [k, f] of Object.entries(frames)) f.visible = k === name
   }
@@ -465,7 +475,7 @@ function buildLandmark(type: PoiType): Omit<LandmarkView, 'type'> {
   return { g: c }
 }
 
-export async function createScene(host: HTMLElement): Promise<Scene> {
+export async function createScene(host: HTMLElement, onFootfall?: () => void): Promise<Scene> {
   const app = new Application()
   await app.init({
     resizeTo: host,
@@ -656,14 +666,18 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
 
   let state: SceneState = { biome: Biome.Grass, mode: 'stroll', arrived: false }
   let first = true // the opening frame shows the scene as it is, without easing into it
-  let offset = 0
-  let speed = 0
+  const gait = newGait()
+  /** 0 standing, 1 sitting; in between the traveler is getting down or up. */
+  let sitting = 0
+  /** Seconds since the last step. */
+  let still = Infinity
   let t = 0
   let animT = 0
   let drift = 0
   let lastSkyLight = -1
   let lastSkyPhase = -1
-  let cheerUntil = 0
+  /** Seconds into the arrival cheer; it waits for the traveler to stand still. */
+  let cheering = Infinity
   let wasArrived = false
   let restSince = 0
   let camp = 0
@@ -680,8 +694,9 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
 
   let viewW = W
   let landmarkX = 0
-  /** How far the ground has moved since setting off again, so a landmark left behind goes with it. */
-  let leftBehind = 0
+  /** Ground covered when the landmark, or the camp, stands at its usual spot. They belong to the ground and move with it. */
+  let landmarkAt = 0
+  let campAt = 0
   const layout = () => {
     const s = app.screen.height / H
     viewW = app.screen.width / s
@@ -691,8 +706,6 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     traveler.c.x = viewW < 220 ? Math.max(28, viewW * 0.25) : Math.max(60, viewW * 0.4)
     shadow.x = traveler.c.x - 12
     landmarkX = Math.min(traveler.c.x + 100, viewW - 36)
-    tent.x = Math.min(traveler.c.x + 40, viewW - 40)
-    flame.x = glow.x = Math.min(traveler.c.x + 26, viewW - 20)
     flame.y = GROUND + 4
     glow.y = GROUND - 6
   }
@@ -701,10 +714,19 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
 
   app.ticker.add(({ deltaMS }) => {
     const dt = deltaMS / 1000
-    const ease = Math.min(1, dt * 2)
     t += dt
-    speed += ((state.reduced ? 0 : SPEED[state.mode]) - speed) * ease
-    offset += speed * dt
+    // Stop walking first, then sit; get up first, then walk.
+    const resting = state.mode === 'rest'
+    const goal = SPEED[state.mode]
+    if (state.reduced) gait.speed = 0
+    else {
+      const landed = advance(gait, sitting > 0 ? 0 : goal, dt)
+      if (landed > 0) onFootfall?.()
+    }
+    const { offset, speed } = gait
+    still = speed > 0 ? 0 : still + dt
+    const down = resting && speed === 0 && (still > TURN_S || sitting > 0)
+    sitting = first || state.reduced ? Number(resting) : Math.min(1, Math.max(0, sitting + (down ? dt : resting ? 0 : -dt) / SIT_S))
     const want = BIOMES[state.biome] ? state.biome : Biome.Grass
     const front = setFor(want)
     // The new biome fades in over the old one, which stays solid behind it until it is covered; fading both at once
@@ -725,27 +747,44 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
       }
     }
     if (state.arrived && state.landmark) buildFor(state.landmark)
-    leftBehind = state.arrived ? 0 : leftBehind + speed * dt
+    // Placed where the traveler will come to a halt, so it slows down with the ground and stops with it.
+    if (state.arrived && !wasArrived) landmarkAt = offset + (state.reduced ? 0 : stoppingDistance(gait))
     for (const l of landmarks) {
-      const target = state.arrived && state.landmark === l.type ? 1 : 0
+      l.g.x = landmarkX + landmarkAt - offset
+      const here = state.arrived && state.landmark === l.type
+      // Left behind, it stays solid and passes out of view with the ground.
+      const passing = !state.arrived && !state.reduced && l.g.alpha > 0 && l.g.x > -60
+      const target = here || passing ? 1 : 0
       fade(l.g, target && l.g.alpha > 0.99 ? 1 : l.g.alpha + (target - l.g.alpha) * (first ? 1 : Math.min(1, dt)))
-      l.g.x = landmarkX - leftBehind + (state.arrived ? speed / 2 : 0) // what is left of the slowing down, so it comes to rest together with the ground
     }
-    // Moving figure bobs and swings its legs; a resting one sits down with its legs stretched out in front.
-    const resting = state.mode === 'rest'
     if (resting && !restSince) restSince = performance.now()
     if (!resting) restSince = 0
     const camping = resting && performance.now() - restSince > CAMP_AFTER_MS
+    if (camping && camp < 0.01) campAt = offset
     camp += ((camping ? 1 : 0) - camp) * Math.min(1, dt * (camping ? 0.8 : 4)) // pack up quickly, settle in slowly
     fade(tent, camp)
-    const moving = !state.reduced && !resting
+    tent.x = Math.min(traveler.c.x + 40, viewW - 40) + campAt - offset
+    flame.x = glow.x = Math.min(traveler.c.x + 26, viewW - 20) + campAt - offset
     // Reopening a session that had already arrived is not a new arrival.
-    if (state.arrived && !wasArrived && !first) cheerUntil = t + 2.5
+    if (state.arrived && !wasArrived && !first) cheering = 0
+    if (!state.arrived || resting) cheering = Infinity
     wasArrived = state.arrived
-    const stepping = moving && speed > 4
-    const step = Math.floor(t * (state.mode === 'walk' ? 5 : 2.5)) % 4
-    traveler.show(resting ? 'sit' : t < cheerUntil ? 'cheer' : stepping ? WALK[step] : 'idle')
-    traveler.c.y = GROUND + 4 - (stepping && step % 2 ? PX : 0) // body rises on the passing frames
+    const facing = speed === 0 && still > TURN_S
+    if (facing) cheering += dt
+    const cheer = facing && cheering < CHEER_S
+    const shut = !state.reduced && t % BLINK_EVERY_S < 0.13
+    traveler.show(
+      speed > 0 ? `walk${walkFrame(offset)}`
+        : !facing ? 'side'
+        : sitting >= 1 ? (shut ? 'sitBlink' : 'sit')
+        : sitting > 0.35 ? 'crouch'
+        : cheer ? 'cheer'
+        : shut ? 'blink' : 'idle',
+    )
+    // Two small hops for joy, back on the ground in between and at the end.
+    const hop = cheer && !state.reduced && cheering < HOPS_S ? Math.abs(Math.sin((cheering / HOPS_S) * Math.PI * 2)) * 5 : 0
+    traveler.c.y = GROUND + 4 - hop
+    shadow.alpha = 0.28 - hop * 0.02
 
     // Atmosphere: slow wall-clock sky, eased so weather and light never pop.
     const now = Date.now()
@@ -801,15 +840,15 @@ export async function createScene(host: HTMLElement): Promise<Scene> {
     fade(birds, state.reduced ? 0 : 0.55 * birdAmt)
     if (fireflies.visible) {
       for (const f of fireflyList) {
-        f.c.x = ((((f.x + drift * f.vx) % 1) + 1) % 1) * viewW
+        f.c.x = wrap((f.x + drift * f.vx) * viewW - offset * 0.8, viewW + 16) - 8
         f.c.y = f.y + Math.sin(drift * f.vy + f.phase) * 7
         f.c.alpha = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(drift * f.pulse + f.phase))
       }
     }
     if (leaves.visible) {
       for (const l of leafList) {
-        l.s.x = l.x * viewW + Math.sin(drift * 1.4 + l.phase) * 14
-        l.s.y = ((l.y + drift * l.vy) % 1) * (GROUND + 6)
+        l.s.x = wrap(l.x * viewW - offset, viewW + 32) - 16 + Math.sin(drift * 1.4 + l.phase) * 14
+        l.s.y = ((l.y + drift * l.vy) % 1) * (GROUND + 10) - 4 // enters from above the view, never out of thin air
       }
     }
     if (birds.visible) {
