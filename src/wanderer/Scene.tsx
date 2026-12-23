@@ -85,7 +85,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
       if (alerts && session.untilArrival && seenArrivals.current === 0) {
         chime(volume.master || SOUND_ON)
         const first = regionFor(save).pois.find((p) => p.id === save.destination) ?? place
-        notifyIfHidden(`You reached ${first.name}`, tale(first.type, first.id, regionFor(save).character), session.id)
+        void notifyIfHidden(`You reached ${first.name}`, tale(first.type, first.id, regionFor(save).character), session.id)
       } else soundscape.current?.arrive()
       setArrivalCard(place)
     }
@@ -106,7 +106,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
     if (planReached && !wasReached.current) {
       if (alerts && !session.untilArrival) {
         chime(volume.master || SOUND_ON)
-        notifyIfHidden(`Your ${duration(session.plannedMs ?? 0)} is up`, 'Keep going as long as you like, or end the session when you are ready.', session.id)
+        void notifyIfHidden(`Your ${duration(session.plannedMs ?? 0)} is up`, 'Keep going as long as you like, or end the session when you are ready.', session.id)
       } else soundscape.current?.bell()
     }
     wasReached.current = planReached

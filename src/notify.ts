@@ -17,16 +17,26 @@ export async function askToNotify(): Promise<NotifyPermission> {
   }
 }
 
-/** Shows a notification only while the page is hidden; a visible page already shows what happened. */
-export function notifyIfHidden(title: string, body: string, tag: string) {
+/**
+ * Shows a notification only while the page is hidden; a visible page already shows what happened.
+ * Goes through the service worker when there is one: Android Chrome allows nothing else. src/sw.js handles the click.
+ */
+export async function notifyIfHidden(title: string, body: string, tag: string) {
   if (!supported() || Notification.permission !== 'granted' || document.visibilityState !== 'hidden') return
+  const options = { body, tag, icon: '/icon-192.png' }
   try {
-    const n = new Notification(title, { body, tag, icon: '/icon-192.png' })
+    const reg = await navigator.serviceWorker?.getRegistration()
+    if (reg?.active) return await reg.showNotification(title, { ...options, data: location.href })
+  } catch {
+    // Fall through to a plain page notification.
+  }
+  try {
+    const n = new Notification(title, options)
     n.onclick = () => {
       window.focus()
       n.close()
     }
   } catch {
-    // Some browsers (Android Chrome) only allow notifications from a service worker. Nothing else to do.
+    // No worker (dev, or it was refused) in a browser that needs one. Nothing else to do.
   }
 }

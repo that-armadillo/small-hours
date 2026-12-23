@@ -32,3 +32,14 @@ self.addEventListener('fetch', (e) => {
       .then((hit) => hit ?? fetch(e.request)),
   )
 })
+
+// Clicking a notification (src/notify.ts) returns to the page that sent it, or to any open one, or opens the app.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((pages) => {
+      const page = pages.find((p) => p.url === e.notification.data) ?? pages[0]
+      return page ? page.focus() : self.clients.openWindow('/')
+    }),
+  )
+})
