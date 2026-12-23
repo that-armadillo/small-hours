@@ -140,12 +140,13 @@ section { margin-bottom: 2.5rem; }
 .poi:disabled .poi-dot, .poi[aria-disabled='true'] .poi-dot { opacity: 0.6; }
 .poi-label { position: absolute; top: calc(50% + 11px); white-space: nowrap; font-size: 0.75rem; color: var(--text); text-shadow: 0 1px 3px #000, 0 0 6px #000; pointer-events: none; }
 .map-tip {
-  position: absolute; transform: translate(-50%, calc(-100% - 18px)); display: grid; gap: 1px; text-align: center;
-  background: rgb(38 37 64 / 0.94); backdrop-filter: blur(10px); border: 1px solid var(--glass-line); border-radius: 12px;
-  box-shadow: 0 10px 28px rgb(0 0 0 / 0.4); padding: 0.45rem 0.8rem; pointer-events: none;
-  /* Never wider than the space the position clamp in Panel.tsx leaves (110px either side), so it can't spill off a phone. */
-  width: max-content; max-width: 216px; text-wrap: balance; line-height: 1.35;
+  position: absolute; transform: translate(-50%, calc(-100% - 18px)); display: grid; gap: 0.5rem; text-align: center;
+  background: rgb(38 37 64 / 0.94); backdrop-filter: blur(10px); border: 1px solid var(--glass-line); border-radius: 16px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.4); padding: 1rem 1.25rem; pointer-events: none;
+  /* Never wider than the space the position clamp in Panel.tsx leaves (TIP_HALF either side), so it can't spill off a phone. */
+  width: max-content; max-width: 280px; text-wrap: balance; line-height: 1.4;
 }
+.map-tip strong { font-size: 1.1rem; line-height: 1.25; }
 .map-tip .tip-tale { font-style: italic; }
 .map-tip.below { transform: translate(-50%, 18px); }
 .map-controls { position: absolute; top: 0.6rem; right: 0.6rem; display: grid; gap: 0.35rem; }
@@ -182,6 +183,10 @@ legend { font-size: 0.9rem; font-weight: 600; letter-spacing: 0.12em; text-trans
 .inline-form { display: flex; gap: 0.5rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: center; margin-top: 1rem; }
 .start .actions { justify-content: flex-end; }
+/* On a phone Begin stays in reach above the menu, however long the list of activities. */
+@media (max-width: 640px) {
+  .start .actions { position: sticky; bottom: calc(5rem + env(safe-area-inset-bottom)); padding-top: 1.5rem; background: linear-gradient(transparent, var(--bg) 45%); box-shadow: 0 5rem 0 var(--bg); }
+}
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; }
 .stat { background: var(--glass); border: 1px solid var(--glass-line); box-shadow: var(--shadow); border-radius: var(--card-radius); padding: var(--card-pad); display: flex; flex-direction: column; gap: 0.15rem; }
@@ -251,15 +256,33 @@ ul.chips .chip { cursor: default; }
 .session-bar button.sound-toggle { padding: 0.35rem 0.7rem; opacity: 0.7; }
 .session-bar button.sound-toggle[aria-pressed="true"] { opacity: 1; border-color: var(--accent); }
 .session-bar button.ghost { background: transparent; }
+.session-bar .hide-details svg { display: none; }
+@media (max-width: 640px) {
+  .session-bar { gap: 0.35rem; padding: 0 8px; }
+  .session-bar button, .session-bar button.sound-toggle { padding: 0.4rem 0.7rem; }
+  .session-bar .hide-details { width: 44px; padding: 0; display: grid; place-items: center; background: rgb(38 37 64 / 0.72); }
+  .session-bar .hide-details svg { display: block; }
+  .session-bar .hide-details span { display: none; }
+}
+@media (max-width: 380px) { .session-bar { gap: 0.25rem; } .session-bar button, .session-bar button.sound-toggle { padding: 0.4rem 0.55rem; font-size: 0.85rem; } }
 .dialog.map-overlay { width: min(1120px, 96vw); max-width: none; padding: 1rem; }
 .map-overlay .actions { margin-top: 0.75rem; }
 .session-ui { position: relative; transform: translateY(-3rem); text-align: center; padding: 16px; max-width: 560px; }
-@media (max-height: 520px) { .session-ui { transform: none; } }
-.session-label { font-size: 1.1rem; margin: 0; }
+/* A phone on its side: a smaller ring leaves room for the message above the buttons. */
+@media (max-height: 520px) {
+  .session-ui { transform: translateY(-1.5rem); }
+  .session-ui .timer-ring.has-ring { width: 9rem; }
+  .session-ui .timer-ring .timer { font-size: 2.2rem; }
+  .session-ui .session-note { width: 240px; }
+}
+.session-label { font-size: 1.1rem; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; white-space: pre-wrap; }
+/* Hangs below the timer rather than taking space, so pausing never moves the timer. */
+.session-message { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); width: min(560px, 92vw); margin: 0; }
 .timer { font-size: clamp(3.5rem, 14vw, 7rem); font-variant-numeric: tabular-nums; margin: 0.25rem 0; font-weight: 300;
   /* Clouds drift behind the timer; a soft halo keeps the digits readable over white. */
   text-shadow: 0 0 2px rgb(20 18 40 / 0.55), 0 2px 18px rgb(20 18 40 / 0.6); }
-.session-label, .session-ui > .muted { text-shadow: 0 1px 8px rgb(20 18 40 / 0.7); }
+/* Full-strength text with a tight, dark edge: muted lilac is lost against a daylight sky. */
+.session-label, .session-message { color: var(--text); text-shadow: 0 0 2px rgb(20 18 40 / 0.75), 0 1px 10px rgb(20 18 40 / 0.85); }
 /* A faint disc behind the ring so the time stays legible whatever passes behind it. */
 .timer-ring.has-ring::before { content: ''; position: absolute; inset: 6%; border-radius: 50%; background: radial-gradient(rgb(27 26 46 / 0.32), rgb(27 26 46 / 0.12) 70%, transparent); }
 .timer-ring { position: relative; display: grid; place-items: center; }
@@ -287,7 +310,10 @@ ul.chips .chip { cursor: default; }
 .summary dt { color: var(--muted); }
 .summary dd { margin: 0; min-width: 0; }
 .summary-note { width: 100%; background: rgb(27 26 46 / 0.45); border-color: var(--glass-line); }
-.session-note { margin-top: 0.75rem; width: min(320px, 85vw); text-align: center; background: rgb(38 37 64 / 0.75); border-color: var(--glass-line); }
+/* The note doubles as its own edit button; the empty invitation fades with the session bar. */
+button.text.session-note-open { font-size: inherit; min-height: 44px; padding: 0.25rem 0.5rem; max-width: 85vw; overflow-wrap: anywhere; color: var(--text); text-shadow: inherit; transition: opacity 0.6s; }
+button.text.session-note-open.is-empty.is-idle:not(:focus-visible) { opacity: 0; }
+.session-note { min-height: 44px; width: min(320px, 85vw); text-align: center; background: rgb(38 37 64 / 0.75); border-color: var(--glass-line); }
 .summary-events { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.5rem; text-align: left; }
 .summary > .summary-undo { margin: 1.1rem 0 0; }
 .summary-undo .text { font-size: inherit; padding: 0.25rem 0.35rem; }
@@ -378,6 +404,7 @@ button.text.back { margin: 0 0 0.75rem -0.5rem; }
 .wardrobe-summary button.text { padding-left: 0; }
 .slot .lock { flex: none; margin-left: auto; opacity: 0.8; }
 
+.journal-sections { margin-top: 1rem; }
 .journal-sections details { border-top: 1px solid var(--glass-line); }
 .journal-sections summary { display: flex; justify-content: space-between; align-items: center; padding: 0.7rem 0; cursor: pointer; font-weight: 500; }
 .journal-sections summary:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }

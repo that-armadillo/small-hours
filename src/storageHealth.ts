@@ -56,3 +56,27 @@ export function safeStorage(get: () => Storage): StateStorage {
     },
   }
 }
+
+const manager = () => (typeof navigator === 'undefined' ? undefined : navigator.storage)
+
+/** Whether the browser has promised not to clear our data by itself. Undefined when it can't say. */
+export async function storagePersisted(): Promise<boolean | undefined> {
+  try {
+    return await manager()?.persisted?.()
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Asks the browser to keep our data when it runs low on space. Called as a session ends, when there is something to
+ * keep. Some browsers show a prompt, so it is asked after the first session and then only every tenth.
+ */
+export async function askToPersist(sessionCount: number) {
+  if (sessionCount % 10 !== 1) return
+  try {
+    if ((await storagePersisted()) === false) await manager()?.persist?.()
+  } catch {
+    // Refused or unsupported: saves work as before.
+  }
+}

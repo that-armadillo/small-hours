@@ -4,6 +4,7 @@ import { askToNotify, notifyPermission } from '../notify'
 import { PRESETS } from '../prefs'
 import { downloadSave } from '../downloadSave'
 import { parseSave, type SaveData } from '../saveFile'
+import { storagePersisted } from '../storageHealth'
 import { useStore } from '../store'
 
 const HOLD_MS = 3000
@@ -315,6 +316,9 @@ function SaveFile() {
   const input = useRef<HTMLInputElement>(null)
   const lastExportAt = useStore((s) => s.prefs.lastExportAt)
 
+  const [kept, setKept] = useState<boolean>()
+  useEffect(() => void storagePersisted().then(setKept), [])
+
   const choose = async (file?: File) => {
     if (!file) return
     try {
@@ -331,6 +335,13 @@ function SaveFile() {
     <>
       <p className="muted small">Keep a copy of your sessions, categories and maps, or move them to another device. A session in progress isn't included.</p>
       <p className="muted small">{lastExportAt ? `Last exported ${dateText(lastExportAt, { month: 'short', day: 'numeric', year: 'numeric' })}.` : 'Never exported from this browser.'}</p>
+      {kept !== undefined && (
+        <p className="muted small">
+          {kept
+            ? 'This browser has agreed to keep your progress, even when space runs low. Clearing site data still removes it.'
+            : 'This browser may clear your progress if space runs low, so an export now and then is worthwhile.'}
+        </p>
+      )}
       <div className="actions">
         <button onClick={downloadSave}>Export save</button>
         <button onClick={() => input.current?.click()}>Import save…</button>

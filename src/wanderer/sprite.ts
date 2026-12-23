@@ -1,6 +1,8 @@
 import type { Palette } from './cosmetics'
+import { STEP_PX, WALK_FRAMES, footAt } from './gait'
 
-// Pixel-art traveler: each frame is a char map, anchored at its feet. Front-facing, pack peeking out on the left.
+// Pixel-art traveler: each frame is a char map, anchored at its feet. Front-facing at rest,
+// in profile while walking to the right; the pack is on the left either way.
 export const PAL: Record<string, number> = {
   H: 0x6b4423, h: 0x93653a, s: 0xf5c690, S: 0xe0a46c, e: 0x15110e, // hair, skin, eyes
   g: 0x2f5a2a, G: 0x1f3a1c, l: 0x4a7a3c, // cloak
@@ -30,21 +32,91 @@ const TORSO = [
   '..GGgggggggggGG.',
   '...GGGGGGGGGG...',
 ]
-// Hand swings with the stride, so the swapped torso lowers it one row.
-const TORSO_B = TORSO.map((r, i) => (i === 4 ? 'ppGGgggggggggGG.' : i === 6 ? '..GGggggggggGs..' : r))
 const IDLE = ['......ff.nn.....', '......ff.nn.....', '.....FFF.NNN....', '.....FFFF.NNNN..']
-// Walk cycle: contact, pass, contact (legs swapped), pass. Each leg is its own shade, so the swap reads as crossing.
+const HEAD_SHUT = HEAD.map((r) => r.replaceAll('e', 'S'))
+
+const SIDE_HEAD = [
+  '....HHHHHHH.....',
+  '..HHhhHHhHHH....',
+  '..HhHHHHhHHHH...',
+  '.HHHHHHHHHHsH...',
+  '.HHHHHHHsssss...',
+  '.HHHHHHsssess...',
+  '.HHhHHSsssesss..',
+  '..HHHHSssssss...',
+  '...HH..Sssss....',
+]
+const SIDE_TORSO = [
+  '....GGllllllG...',
+  '..ppGgggggggg...',
+  '.pppGggggggggG..',
+  '.pppGggggggggG..',
+  '.pppGggggggggG..',
+  '..ppGbbbbbbyyb..',
+  '...GggggggggggG.',
+  '...GggggggggggG.',
+  '...GGGGGGGGGGG..',
+]
+/** The cloak's hem swings back a touch as the body moves over the planted foot. */
+const SIDE_TORSO_SWAY = SIDE_TORSO.map((r, i) => (i === 7 ? '..GgggggggggggG.' : i === 8 ? '..GGGGGGGGGGG...' : r))
+const HIP = 8
+const LEG_ROWS = 4
+
+/** One walking frame: the body rises over the planted foot, each leg reaches for its own foot, the arm swings against the near leg. */
+function sideFrame(near: { x: number; lift: number }, far: { x: number; lift: number }, rise: number, sway: boolean): string[] {
+  const body = [...SIDE_HEAD, ...(sway ? SIDE_TORSO_SWAY : SIDE_TORSO)]
+  const rows = Array.from({ length: body.length + LEG_ROWS }, () => Array<string>(16).fill('.'))
+  const ground = rows.length - 1
+  const put = (x: number, y: number, ch: string) => {
+    if (rows[y] && x >= 0 && x < 16) rows[y][x] = ch
+  }
+  const leg = (foot: { x: number; lift: number }, cloth: string, boot: string) => {
+    const sole = ground - foot.lift
+    const top = body.length - 1 - rise
+    for (let y = top; y < sole - 1; y++) {
+      const x = HIP + Math.round((foot.x * (y - top)) / (sole - 1 - top))
+      put(x - 1, y, cloth)
+      put(x, y, cloth)
+    }
+    for (let x = -1; x <= 1; x++) put(HIP + foot.x + x - 1, sole - 1, boot)
+    for (let x = -1; x <= 2; x++) put(HIP + foot.x + x - 1, sole, boot)
+  }
+  leg(far, 'f', 'F')
+  leg(near, 'n', 'N')
+  body.forEach((r, y) => [...r].forEach((ch, x) => ch !== '.' && y - rise >= 0 && put(x, y - rise, ch)))
+  const swing = -near.x * 0.7
+  for (let i = 0; i < 5; i++) {
+    const x = HIP - 1 + Math.round((swing * i) / 4)
+    const y = 11 + i - rise
+    put(x, y, 'G')
+    put(x + 1, y, i < 4 ? 'l' : 's')
+    if (i === 4) put(x, y, 's')
+  }
+  return rows.map((r) => r.join(''))
+}
+
+const walking = Object.fromEntries(
+  Array.from({ length: WALK_FRAMES }, (_, f) => {
+    // Highest as the feet pass each other, lowest with them furthest apart.
+    const passing = f % STEP_PX >= 2 && f % STEP_PX <= 6
+    return [`walk${f}`, sideFrame(footAt(f), footAt(f + STEP_PX), passing ? 1 : 0, passing)]
+  }),
+)
+
 export const FRAMES: Record<string, string[]> = {
   idle: [...HEAD, ...TORSO, ...IDLE],
-  a: [...HEAD, ...TORSO, '.......ffnn.....', '......ff.nn.....', '.....FF...NN....', '....FFFF..NNNN..'],
-  p1: [...HEAD, ...TORSO_B, '.......nnff.....', '.......nn.ff....', '.......NN.FFF...', '......NNNN......'],
-  b: [...HEAD, ...TORSO_B, '.......nnff.....', '......nn..ff....', '.....NN...FF....', '....NNNN..FFFF..'],
-  p2: [...HEAD, ...TORSO, '.......ffnn.....', '.......ff.nn....', '.......FF.NNN...', '......FFFF......'],
+  blink: [...HEAD_SHUT, ...TORSO, ...IDLE],
+  /** In profile with both feet down: the moment between walking and turning to face us. */
+  side: sideFrame({ x: 1, lift: 0 }, { x: -1, lift: 0 }, 0, false),
+  ...walking,
+  /** On the way down to sit, or back up. */
+  crouch: [...HEAD, ...TORSO, '.....fff.nnn....', '.....FFFF.NNNN..'],
   sit: [...HEAD, ...TORSO, '....tttttttttt..', '....ttttttttkkkk'],
+  sitBlink: [...HEAD_SHUT, ...TORSO, '....tttttttttt..', '....ttttttttkkkk'],
   cheer: [
     '.s............s.',
     '.s............s.',
-    ...HEAD.map((r, i) => (i < 2 ? r : r.slice(0, 1) + 's' + r.slice(2, 14) + 's' + r.slice(15))),
+    ...HEAD.map((r) => r.slice(0, 1) + 's' + r.slice(2, 14) + 's' + r.slice(15)),
     '.sGGlllllllllGs.',
     ...TORSO.slice(1, 4),
     'ppGGgggggggggGG.',

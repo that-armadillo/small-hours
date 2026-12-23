@@ -3,6 +3,8 @@ import { clock, duration, useCategoryName, useNow } from '../components'
 import { type ActiveSession, type CompletedSession, creditedMs, isPaused, isStale } from '../session/engine'
 import { SOUND_ON } from '../prefs'
 import { type FinishUndo, useStore } from '../store'
+import { useMediaKeys } from '../mediaKeys'
+import { askToPersist } from '../storageHealth'
 import { useWakeLock } from '../wakeLock'
 import { type WorldDefinition, creditWorld, worlds } from '../worlds'
 
@@ -13,6 +15,13 @@ interface Props {
 
 const ANNOUNCE_MS = 5 * 60_000
 
+// Read at call time, and a stale session is left alone: its gap belongs to the recovery dialog.
+const pauseIfLive = () => {
+  const { active, pause } = useStore.getState()
+  if (active && !isStale(active, Date.now())) pause()
+}
+const resumeIfPaused = () => useStore.getState().resume()
+
 export function ActiveSessionView({ active, onFinished }: Props) {
   const { pause, resume, touch, finish, setActiveDescription } = useStore.getState()
   const categoryName = useCategoryName()
@@ -20,6 +29,7 @@ export function ActiveSessionView({ active, onFinished }: Props) {
   const [immersive, setImmersive] = useState(false)
   const [mapOpen, setMapOpen] = useState(false)
   const [note, setNote] = useState(active.description ?? '')
+  const [noteOpen, setNoteOpen] = useState(false)
   useEffect(() => setNote(active.description ?? ''), [active.id])
   const idle = useIdle(3500)
   const master = useStore((s) => s.prefs.volume.master)
@@ -39,6 +49,38 @@ export function ActiveSessionView({ active, onFinished }: Props) {
   const reached = planned !== undefined && elapsed >= planned
   // Keep the screen on while the timer runs; let it sleep on pause.
   useWakeLock(!scenePaused)
+  useMediaKeys({
+    on: !!Scene && sound,
+    paused: scenePaused,
+    label: active.description || (active.categoryId ? categoryName(active.categoryId) : 'Session'),
+    onPlay: resumeIfPaused,
+    onPause: pauseIfLive,
+  })
+  const canNote = !immersive && !stale
+  // The field takes the label's place, so nothing moves when it opens.
+  const editing = canNote && noteOpen
+  const noteField = (
+    <input
+      className="session-note"
+      type="text"
+      aria-label="Session note"
+      placeholder="Jot down what you're working on…"
+      value={note}
+      autoFocus
+      enterKeyHint="done"
+      onChange={(e) => {
+        setNote(e.target.value)
+        setActiveDescription(e.target.value.trim())
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === 'Escape') setNoteOpen(false)
+      }}
+      onBlur={() => {
+        setNote((n) => n.trim())
+        setNoteOpen(false)
+      }}
+    />
+  )
   const end = () => {
     // Read at call time: the recovery dialog may have just capped the session.
     const { active: before, worldSaves } = useStore.getState()
@@ -47,6 +89,7 @@ export function ActiveSessionView({ active, onFinished }: Props) {
     const done = finish()
     if (!done) return
     const events = creditWorld(done)
+    void askToPersist(useStore.getState().sessions.length)
     onFinished(done, events, { active: before, done, saveBefore, saveAfter: useStore.getState().worldSaves[done.worldId] })
   }
 
@@ -99,35 +142,38 @@ export function ActiveSessionView({ active, onFinished }: Props) {
         </>
       )}
       <div className="session-ui">
-        {!immersive && (active.categoryId || active.description) && (
-          <p className="session-label">
-            {categoryName(active.categoryId)}
-            {active.description && <span className="muted"> · {active.description}</span>}
-          </p>
-        )}
+        {/* Always takes up its line, so the timer stays put when details are hidden. */}
+        <div className="session-label">
+          {editing ? (
+            noteField
+          ) : !immersive && (
+            <>
+              {active.categoryId && categoryName(active.categoryId)}
+              {active.categoryId && active.description && ' · '}
+              {canNote ? (
+                <button
+                  className={`text session-note-open${active.description ? '' : ' is-empty'}${idle && !paused ? ' is-idle' : ''}`}
+                  title={active.description ? 'Edit note' : undefined}
+                  aria-label={active.description ? `Edit note: ${active.description}` : undefined}
+                  onClick={() => setNoteOpen(true)}
+                >
+                  {active.description || 'Add a note'}
+                </button>
+              ) : (
+                active.description
+              )}
+            </>
+          )}
+        </div>
         <div className={`timer-ring${planned !== undefined ? ' has-ring' : ''}${reached ? ' is-done' : ''}`}>
           {planned !== undefined && <ProgressRing fraction={elapsed / planned} />}
           <p className="timer" role="timer" aria-label={`Elapsed ${duration(elapsed)}`}>{clock(elapsed)}</p>
         </div>
         {/* The timer itself stays silent; screen readers hear progress every five minutes instead of every second. */}
         <p className="sr-only" aria-live="polite">{milestone ? `${duration(milestone * ANNOUNCE_MS)} elapsed` : ''}</p>
-        <p className="muted" aria-live="polite">
+        <p className="session-message" aria-live="polite">
           {paused ? 'Resting. Take all the time you need.' : reached ? `Your planned ${duration(planned)} is complete. Keep going as long as you like.` : ''}
         </p>
-        {paused && !immersive && !stale && (
-          <input
-            className="session-note"
-            type="text"
-            aria-label="Session note"
-            placeholder="Jot down what you're working on…"
-            value={note}
-            onChange={(e) => {
-              setNote(e.target.value)
-              setActiveDescription(e.target.value.trim())
-            }}
-            onBlur={() => setNote((n) => n.trim())}
-          />
-        )}
       </div>
       <div className={`session-bar${idle && !paused ? ' is-idle' : ''}`}>
         {immersive ? (
@@ -146,13 +192,26 @@ export function ActiveSessionView({ active, onFinished }: Props) {
               </button>
             )}
             {World?.Panel && <button onClick={() => setMapOpen(true)}>Map</button>}
-            <button className="ghost" onClick={() => setImmersive(true)}>Hide details</button>
+            <button className="ghost hide-details" aria-label="Hide details" title="Hide details" onClick={() => (setNoteOpen(false), setImmersive(true))}>
+              <EyeOff />
+              <span>Hide details</span>
+            </button>
           </>
         )}
       </div>
       {mapOpen && World?.Panel && <MapOverlay Panel={World.Panel} elapsedMs={elapsed} onClose={() => setMapOpen(false)} />}
       {stale && <Recovery active={active} now={now} onFinish={end} />}
     </div>
+  )
+}
+
+function EyeOff() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z" />
+      <circle cx="12" cy="12" r="2.8" />
+      <path d="M4 4l16 16" />
+    </svg>
   )
 }
 
