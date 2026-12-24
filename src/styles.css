@@ -451,11 +451,12 @@ body:has(.is-sorting) { cursor: grabbing; user-select: none; }
 .dialog p { font-family: var(--prose); font-size: 1.1875rem; line-height: 1.35; }
 .dialog form { display: grid; gap: 16px; margin-top: 16px; }
 .dialog legend { margin-bottom: 6px; }
-.dialog .field.inline { margin-top: 12px; }
+.dialog .field.inline, .dialog p + fieldset { margin-top: 12px; }
 .dialog form .field.inline { margin-top: 0; }
 .dialog .text.danger { margin-right: auto; }
 .dialog.map-overlay { width: min(1120px, 96vw); padding: 14px; }
-.map-overlay .map-viewport { height: min(74vh, 720px); }
+.map-overlay .map-live { margin-bottom: 12px; }
+.map-overlay .map-viewport { height: min(68vh, 720px); }
 .map-overlay .actions { margin-top: 12px; }
 .dialog.wardrobe { width: min(560px, 100vw - 24px); }
 .wardrobe-grid { display: grid; grid-template-columns: auto 1fr; gap: 24px; }

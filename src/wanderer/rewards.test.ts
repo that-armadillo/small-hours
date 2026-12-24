@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { generateRegion } from './generate'
+import { Biome, generateRegion } from './generate'
+import type { JournalEntry } from './journal'
 import { ACHIEVEMENTS, collected, earnedAchievements, exploredPercent, rewardEvents, statsFor } from './rewards'
 import { newSave, regionFor } from './save'
 import { travel } from './travel'
@@ -42,6 +43,20 @@ describe('rewards', () => {
     const { start, save } = reach()
     expect(rewardEvents(save, save)).toEqual([])
     expect(earnedAchievements(start).length).toBe(0)
+  })
+  it('long goals count across regions and seasons, and stop at their target', () => {
+    const entry = (i: number, biome: Biome, month: number): JournalEntry => ({
+      poiId: `r${i % 3}-poi-${i}`, name: 'x', type: 'inn', biome, at: new Date(2024 + (i % 2), month, 15).getTime(), creditedMs: 1, sessionId: `${i}`,
+    })
+    const journal = Array.from({ length: 30 }, (_, i) => entry(i, i < 25 ? Biome.Grass : Biome.Hills, i % 4))
+    const s = statsFor({ ...newSave(7), journal })
+    expect(s).toMatchObject({ reached: 30, atHome: 15, months: 4 })
+    const goal = (id: string) => ACHIEVEMENTS.find((a) => a.id === id)!
+    expect(goal('well-trodden').earned(s)).toBe(true)
+    expect(goal('well-trodden').progress!(s)).toEqual({ have: 25, of: 25 })
+    expect(goal('hundred-places').progress!(s)).toEqual({ have: 30, of: 100 })
+    expect(goal('at-home').earned(s)).toBe(false)
+    expect(goal('round-the-year').progress!(s)).toEqual({ have: 4, of: 12 })
   })
   it('every achievement has a unique id', () => {
     expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(ACHIEVEMENTS.length)

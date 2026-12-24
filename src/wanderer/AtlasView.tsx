@@ -35,7 +35,7 @@ export function WandererAtlas() {
       <h1>Region atlas</h1>
       <p className="prose">
         {regions.length === 1
-          ? 'Every region you walk is kept here. Explore half of this one and the road onward opens.'
+          ? 'Every region you walk is kept here. Explore half of this one, or reach all its places, and the road onward opens.'
           : `${regions.length} regions walked so far.`}
       </p>
       <ol className="atlas" reversed>

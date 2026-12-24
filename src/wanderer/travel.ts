@@ -3,7 +3,7 @@ import type { CompletedSession } from '../session/engine'
 import { Biome, GEN_VERSION, type PointOfInterest, type PoiType, type Point, type Region, SIZE, distances, tileIndex } from './generate'
 import { recordArrival } from './journal'
 import { wayside } from './lore'
-import { exploredPercent, foundPois, rewardEvents } from './rewards'
+import { exploredPercent, foundPois, rewardEvents, statsFor } from './rewards'
 import { MS_PER_TILE, type WandererSave, isSave, regionFor, reveal, startMask } from './save'
 
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
@@ -24,25 +24,43 @@ export function routeFrom(region: Region, from: Point, to: PointOfInterest): Poi
   return path
 }
 
-/** The places the traveler is bound for, in order: the destination, then the stop queued after it. */
-function stopsOf(region: Region, save: Pick<WandererSave, 'destination' | 'next'>): PointOfInterest[] {
-  const ids = [...new Set([save.destination, save.next])]
-  return ids.flatMap((id) => region.pois.find((p) => p.id === id) ?? [])
-}
+/** The ids of the places the traveler is bound for, in order: the destination, then the stops queued after it. */
+export const stopIds = (save: Pick<WandererSave, 'destination' | 'next' | 'later'>): string[] =>
+  [...new Set([save.destination, save.next, ...(save.later ?? [])])].filter((id) => id !== undefined)
 
-/** Heads for a place. Clearing the destination moves the queued stop up; picking the queued stop itself empties the queue. */
+const stopsOf = (region: Region, save: WandererSave): PointOfInterest[] =>
+  stopIds(save).flatMap((id) => region.pois.find((p) => p.id === id) ?? [])
+
+const withStops = (save: WandererSave, [destination, next, ...later]: string[]): WandererSave => ({
+  ...save, destination, next, later: later.length ? later : undefined,
+})
+
+/** Heads for a place. Clearing the destination moves the queued stops up; picking a queued stop takes it out of the queue. */
 export function setDestination(save: WandererSave, id: string | undefined): WandererSave {
-  if (id === undefined) return { ...save, destination: save.next, next: undefined }
-  return { ...save, destination: id, next: save.next === id ? undefined : save.next }
+  const queue = stopIds(save).slice(1)
+  return withStops(save, id === undefined ? queue : [id, ...queue.filter((q) => q !== id)])
 }
 
 /** Queues (or clears) the stop after the destination. Needs a destination, and can't be the same place. */
 export function setNext(save: WandererSave, id: string | undefined): WandererSave {
-  return !save.destination || id === save.destination ? save : { ...save, next: id }
+  if (!save.destination || id === save.destination) return save
+  const later = stopIds(save).slice(2).filter((q) => q !== id)
+  return withStops(save, [save.destination, ...(id === undefined ? [] : [id]), ...later])
 }
 
 /**
- * Spends a finished session's time on steps toward the destination, then toward the queued stop, one tile per MS_PER_TILE.
+ * A pick on the map during a session: adds a stop at the end, or takes out one that is still queued.
+ * `live` is the save as the running session has it now. A stop already reached, or being walked to, is left alone:
+ * the journey is worked out again from the start of the session, so removing one would move the traveler.
+ */
+export function toggleStop(stored: WandererSave, live: WandererSave, id: string): WandererSave {
+  const ids = stopIds(stored)
+  if (!ids.includes(id)) return withStops(stored, [...ids, id])
+  return stopIds(live).indexOf(id) > 0 ? withStops(stored, ids.filter((s) => s !== id)) : stored
+}
+
+/**
+ * Spends a finished session's time on steps toward the destination, then toward each queued stop, one tile per MS_PER_TILE.
  * Pure: the same save and session always give the same result.
  */
 export function travel(save: WandererSave, session: Pick<CompletedSession, 'id' | 'creditedMs'> & { endedAt?: number }): { save: WandererSave; events: string[] } {
@@ -52,7 +70,7 @@ export function travel(save: WandererSave, session: Pick<CompletedSession, 'id' 
   const region = regionFor(save)
   const stops = stopsOf(region, save)
   // Without a destination the time is banked for the next one.
-  if (!stops.length) return { save: { ...base, destination: undefined, next: undefined, carryMs: total }, events: [] }
+  if (!stops.length) return { save: { ...withStops(base, []), carryMs: total }, events: spareEvents(total) }
 
   // A session already in the journal has had its arrivals written, even if lastSessionId has moved on.
   const recorded = save.journal?.some((e) => e.sessionId === session.id)
@@ -81,18 +99,21 @@ export function travel(save: WandererSave, session: Pick<CompletedSession, 'id' 
     if (!recorded) journal = recordArrival(journal, poi, session)
   }
   if (walked) events.unshift(`Your traveler walked ${walked} ${walked === 1 ? 'tile' : 'tiles'}.`)
+  if (reached === stops.length) events.push(...spareEvents(left))
   const next: WandererSave = {
-    ...base,
+    ...withStops(base, stops.slice(reached).map((p) => p.id)),
     position,
     explored,
-    destination: stops[reached]?.id,
-    next: stops[reached + 1]?.id,
     // Unspent steps (after the last stop) go back into the pot.
     carryMs: left,
     journal,
   }
+  if (!canMoveOn(save) && canMoveOn(next)) events.push('The road to a new region is open.')
   return { save: next, events: [...events, ...rewardEvents(save, next)] }
 }
+
+/** Says that time was left over with nowhere to walk, so the next trip starting further along is no surprise. */
+const spareEvents = (ms: number) => (ms < MS_PER_TILE ? [] : [`${duration(ms)} of walking saved for your next trip.`])
 
 /** World hook: leaves unreadable saves untouched. */
 export function creditSession(save: unknown, session: CompletedSession) {
@@ -190,8 +211,12 @@ function placeName(save: unknown, which: 'destination' | 'next'): string | undef
   return poi && (save.explored[tileIndex(poi.x, poi.y)] === '1' ? poi.name : rumour(poi.biome))
 }
 export const destinationName = (save: unknown) => placeName(save, 'destination')
-/** Name of the stop queued after the destination. */
-export const nextDestinationName = (save: unknown) => placeName(save, 'next')
+/** Name of the stop queued after the destination, and how many follow it. */
+export function nextDestinationName(save: unknown): string | undefined {
+  const name = placeName(save, 'next')
+  const more = isSave(save) ? stopIds(save).length - 2 : 0
+  return name && more > 0 ? `${name} and ${more} more` : name
+}
 
 /**
  * Home's weekly recap lines. Distance is credited time at one tile a minute, so it is "about": time with no
@@ -209,7 +234,15 @@ export function weekRecap(save: unknown, week: { start: number; end: number }, s
 /** Share of a region that must be uncovered before the road onward opens. */
 export const MOVE_ON_PCT = 50
 
-export const canMoveOn = (save: WandererSave) => exploredPercent(save.explored) >= MOVE_ON_PCT
+/**
+ * Reaching every place also opens the road: the walks between them uncover less than MOVE_ON_PCT in most regions,
+ * and in a few no walk at all can uncover that much.
+ */
+export const canMoveOn = (save: WandererSave) => {
+  if (exploredPercent(save.explored) >= MOVE_ON_PCT) return true
+  const { reachedHere, places } = statsFor(save)
+  return reachedHere === places
+}
 
 /**
  * Leaves the current region for a freshly generated one. Journal, keepsakes and spare time carry over;
@@ -231,5 +264,6 @@ export function moveOn(save: WandererSave): WandererSave {
     explored: startMask(next.start),
     destination: undefined,
     next: undefined,
+    later: undefined,
   }
 }

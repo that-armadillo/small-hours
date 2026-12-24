@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { duration } from '../components'
 import { useStore } from '../store'
 import { paletteFor } from './cosmetics'
-import { Biome, distances, tileIndex } from './generate'
+import { Biome, type PointOfInterest, distances, tileIndex } from './generate'
 import { tale } from './lore'
 import { TILE, WORLD, drawOverlay, drawTerrain } from './mapRender'
 import { reducedMotion } from '../motion'
-import { exploredPercent } from './rewards'
+import { statsFor } from './rewards'
 import { MS_PER_TILE, type WandererSave, isSave, newSave, regionFor } from './save'
-import { canMoveOn, canStart, destinationName, moveOn, nextDestinationName, rumour, routeFrom, setDestination, setNext, travel } from './travel'
+import { MOVE_ON_PCT, canMoveOn, canStart, destinationName, moveOn, nextDestinationName, rumour, routeFrom, setDestination, setNext, stopIds, toggleStop, travel } from './travel'
 import { type View, centerOn, clampView, minZoom, placeLabels, zoomAt } from './viewport'
 
 const WORLD_ID = 'wanderer'
@@ -28,9 +28,10 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 const press = () => (window.matchMedia?.('(pointer: coarse)').matches ? 'tap' : 'click')
 
 export interface PanelProps {
-  /** Look but don't touch: used during a session, where the destination can't be changed. */
-  readOnly?: boolean
-  /** Credited time of the running session; the map then shows where the traveler is right now. */
+  /**
+   * Credited time of the running session, and only then. The map shows where the traveler is right now, and a pick adds
+   * a stop to the end of the walk: the place being walked to can't be changed.
+   */
   liveMs?: number
   /** Lets the map offer to begin once a destination is chosen. */
   onStart?: () => void
@@ -40,18 +41,18 @@ export interface PanelProps {
 const TIP_HALF = 146
 const TIP_ROOM = 200
 
-export function WandererPanel({ readOnly, liveMs, onStart }: PanelProps) {
+export function WandererPanel({ liveMs, onStart }: PanelProps) {
   const raw = useStore((s) => s.worldSaves[WORLD_ID])
   const saveWorld = useStore((s) => s.saveWorld)
   const valid = isSave(raw)
 
   // First visit (or a reset): create the world. An unreadable save is kept, not overwritten.
   useEffect(() => {
-    if (raw === undefined && !readOnly) saveWorld(WORLD_ID, newSave())
-  }, [raw, saveWorld, readOnly])
+    if (raw === undefined && liveMs === undefined) saveWorld(WORLD_ID, newSave())
+  }, [raw, saveWorld, liveMs === undefined])
 
   if (!valid) return raw === undefined ? null : <p className="prose">This world's save couldn't be read.</p>
-  return <WandererMap stored={raw} readOnly={readOnly} liveMs={liveMs} onStart={onStart} />
+  return <WandererMap stored={raw} liveMs={liveMs} onStart={onStart} />
 }
 
 const MAP_ID = 'wanderer-map'
@@ -63,7 +64,8 @@ const INITIAL_ZOOM = 2
 const PAN_STEP = 80
 const GLIDE_MS = 350
 
-function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSave } & PanelProps) {
+function WandererMap({ stored, liveMs, onStart }: { stored: WandererSave } & PanelProps) {
+  const inSession = liveMs !== undefined
   const saveWorld = useStore((s) => s.saveWorld)
   // Mid-session, show the same preview the journey scene uses; it only changes when a whole tile is walked.
   const steps = Math.floor(((stored.carryMs ?? 0) + (liveMs ?? 0)) / MS_PER_TILE)
@@ -86,7 +88,7 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
   const active = hover ?? focus
   // Choosing the stop after the destination: until then, picking a place on the map queues it instead of heading there.
   const [pickingNext, setPickingNext] = useState(false)
-  const picking = pickingNext && !readOnly && !!save.destination
+  const picking = pickingNext && !inSession && !!save.destination
   const ready = !!view // canvases only mount once the view exists
   const sizeRef = useRef(size)
   sizeRef.current = size
@@ -96,19 +98,31 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
   const gesture = useRef({ moved: 0, pinch: 0, pointers: new Map<number, { x: number; y: number }>() })
 
   const isExplored = (p: { x: number; y: number }) => save.explored[tileIndex(p.x, p.y)] === '1'
-  // Walking on from the destination: its own distances, with no spare time taken off.
   const target = region.pois.find((p) => p.id === save.destination)
-  const distOn = useMemo(() => target && distances(region, target), [region, target])
-  const isOnward = (id: string) => !!target && id !== target.id && (picking || id === save.next)
-  const onwardMs = (p: { x: number; y: number }) => (distOn?.[tileIndex(p.x, p.y)] ?? 0) * MS_PER_TILE
+  const ids = stopIds(save)
+  const stops = ids.join()
+  // Walking on from a stop: its own distances, with no spare time taken off.
+  const onward = useMemo(
+    () => new Map(region.pois.filter((p) => ids.includes(p.id)).map((p) => [p.id, { from: p, dist: distances(region, p) }])),
+    [region, stops], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  /** The stop a place is, or would be, walked to from. None when that is where the traveler stands. */
+  const before = (id: string) => {
+    const i = ids.indexOf(id)
+    const prev = picking && i !== 0 ? ids[0] : i >= 0 ? ids[i - 1] : inSession ? ids.at(-1) : undefined
+    return prev === undefined ? undefined : onward.get(prev)
+  }
+  /** Reached earlier in the running session. */
+  const isDone = (id: string) => inSession && !ids.includes(id) && stopIds(stored).includes(id)
   const eta = (steps: number) => Math.max(0, steps * MS_PER_TILE - (save.carryMs ?? 0))
+  const nameOf = (p: PointOfInterest) => (isExplored(p) ? p.name : rumour(p.biome))
   const pois = region.pois.map((poi) => ({ poi, steps: dist[tileIndex(poi.x, poi.y)] }))
-  const exploredPct = exploredPercent(save.explored)
+  const { exploredPct, reachedHere, places } = statsFor(save)
   const here = region.tiles[tileIndex(save.position.x, save.position.y)] as Biome
   const home = (s: { w: number; h: number }) =>
     centerOn(save.position.x * TILE + TILE / 2, save.position.y * TILE + TILE / 2, INITIAL_ZOOM, s.w, s.h, WORLD)
   const whole = (s: { w: number; h: number }) => centerOn(WORLD / 2, WORLD / 2, minZoom(s.w, s.h, WORLD), s.w, s.h, WORLD)
-  const opening = (s: { w: number; h: number }) => (readOnly || Math.min(s.w, s.h) >= ROOMY ? whole(s) : home(s))
+  const opening = (s: { w: number; h: number }) => (inSession || Math.min(s.w, s.h) >= ROOMY ? whole(s) : home(s))
 
   useEffect(() => {
     // A hidden map (0×0, e.g. inside a dialog that hasn't opened yet) would fit to zoom 0; wait for a real size.
@@ -149,7 +163,7 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
       if (s) setView((v) => v && zoomAt(v, factor, cx - r.left, cy - r.top, s.w, s.h, WORLD))
     }
     const onWheel = (e: WheelEvent) => {
-      if (readOnly && !e.ctrlKey && !e.metaKey) return
+      if (inSession && !e.ctrlKey && !e.metaKey) return
       e.preventDefault()
       zoom(Math.exp(-Math.max(-20, Math.min(20, e.deltaY)) * 0.01), e.clientX, e.clientY)
     }
@@ -172,14 +186,14 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
       el.removeEventListener('gesturestart', onGestureStart)
       el.removeEventListener('gesturechange', onGestureChange)
     }
-  }, [readOnly])
+  }, [inSession])
 
   useEffect(() => {
     const ctx = terrain.current?.getContext('2d')
     if (!ctx) return
     drawTerrain(ctx, region, save.explored)
     // The live map during a session neither plays the lift nor moves the baseline: the world page does, afterwards.
-    if (readOnly) return
+    if (inSession) return
     if (liftFrom.current?.to !== save.explored) {
       liftFrom.current = { to: save.explored, from: lastShown.get(region.seed) }
       lastShown.set(region.seed, save.explored)
@@ -197,14 +211,16 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
   const routes = useMemo(() => {
     const out: { path: { x: number; y: number }[]; color: string; alpha: number }[] = []
     if (target) out.push({ path: routeFrom(region, save.position, target), color: '#ffcf74', alpha: 1 })
-    const onward = target && region.pois.find((p) => p.id === save.next)
-    if (onward) out.push({ path: routeFrom(region, target, onward), color: '#ffcf74', alpha: 0.55 })
+    for (const id of ids.slice(1)) {
+      const from = before(id)?.from, to = onward.get(id)?.from
+      if (from && to) out.push({ path: routeFrom(region, from, to), color: '#ffcf74', alpha: 0.55 })
+    }
     const peek = region.pois.find((p) => p.id === active)
-    if (peek && peek.id !== save.destination && peek.id !== save.next && dist[tileIndex(peek.x, peek.y)] > 0) {
-      out.push({ path: routeFrom(region, picking && target ? target : save.position, peek), color: '#fff0c8', alpha: 0.7 })
+    if (peek && !ids.includes(peek.id) && !isDone(peek.id) && dist[tileIndex(peek.x, peek.y)] > 0) {
+      out.push({ path: routeFrom(region, before(peek.id)?.from ?? save.position, peek), color: '#fff0c8', alpha: 0.7 })
     }
     return out
-  }, [region, save.position, target, save.next, active, dist, picking])
+  }, [region, save.position, target, onward, active, dist, picking]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const ctx = overlay.current?.getContext('2d')
     if (ctx) drawOverlay(ctx, save.position, routes, paletteFor(save).cloak)
@@ -289,17 +305,24 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
   }
 
   const tip = pois.find((p) => p.poi.id === active)
+  const tipFrom = tip && before(tip.poi.id)
   const pos = (p: { x: number; y: number }) =>
     view && { left: view.x + (p.x + 0.5) * TILE * view.k, top: view.y + (p.y + 0.5) * TILE * view.k }
 
   const labels = view && size && placeLabels(
     pois.filter((p) => isExplored(p.poi)).map(({ poi }) => ({ id: poi.id, name: poi.name, first: poi.id === save.destination, ...pos(poi)! })),
-    { ...size, top: readOnly || size.w >= ROOMY ? 0 : 60 }, // under the page's heading
+    { ...size, top: inSession || size.w >= ROOMY ? 0 : 60 }, // under the page's heading
   )
 
   return (
     <div className="wanderer">
-      {!readOnly && (
+      {inSession ? (
+        <p className="map-live" aria-live="polite">
+          {target
+            ? `Heading to ${nameOf(target)}${save.next ? `, then ${nextDestinationName(save)}` : ''}. ${cap(press())} a place to add a stop.`
+            : `Your traveler has arrived. ${cap(press())} a place to walk on.`}
+        </p>
+      ) : (
         <div className="map-side">
           <div className="map-head">
             <h1>{region.name}</h1>
@@ -312,7 +335,7 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
                 <p className="map-stop" aria-live="polite">
                   {picking
                     ? `Pick where to go after ${destinationName(save)}.`
-                    : <>{cap(destinationName(save) ?? '')}<span>{target && `${duration(eta(dist[tileIndex(target.x, target.y)]))} on foot`}{save.next && `, then ${nextDestinationName(save)}`}</span></>}
+                    : <>{cap(destinationName(save) ?? '')}<span>{target && (eta(dist[tileIndex(target.x, target.y)]) ? `${duration(eta(dist[tileIndex(target.x, target.y)]))} on foot` : 'Your saved time covers the walk')}{save.next && `, then ${nextDestinationName(save)}`}</span></>}
                 </p>
                 {/* One button throughout, so the keyboard stays on it as its meaning changes. */}
                 <button
@@ -330,7 +353,11 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
               </>
             )}
           </div>
-          {canMoveOn(stored) && <MoveOn onConfirm={() => saveWorld(WORLD_ID, moveOn(stored))} />}
+          {canMoveOn(stored) ? (
+            <MoveOn onConfirm={() => saveWorld(WORLD_ID, moveOn(stored))} />
+          ) : reachedHere > 0 && (
+            <p className="meta">The road to a new region opens at {MOVE_ON_PCT}% explored, or once you reach all {places} places ({reachedHere} so far).</p>
+          )}
           <p className="meta map-hint">
             Your traveler waits {BIOME_NAMES[here]}. Drag to look around, {press() === 'tap' ? 'pinch' : 'scroll'} to zoom, or {press()} a place to head there.
           </p>
@@ -361,9 +388,12 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
         {view && size && pois.map(({ poi, steps }) => {
           const known = isExplored(poi)
           const isTarget = save.destination === poi.id
-          const isNext = !isTarget && save.next === poi.id
-          const away = isOnward(poi.id) ? `${isNext ? 'next stop, ' : ''}about ${duration(onwardMs(poi))} on from ${cap(destinationName(save) ?? '')}` : `about ${duration(eta(steps))}`
-          const name = known ? poi.name : cap(rumour(poi.biome))
+          const isNext = ids.indexOf(poi.id) > 0
+          const prev = before(poi.id)
+          const away = isDone(poi.id) ? 'reached this session'
+            : prev ? `${save.next === poi.id ? 'next stop, ' : isNext ? 'later stop, ' : ''}about ${duration(prev.dist[tileIndex(poi.x, poi.y)] * MS_PER_TILE)} on from ${cap(nameOf(prev.from))}`
+            : eta(steps) ? `about ${duration(eta(steps))}` : 'covered by your saved time'
+          const name = cap(nameOf(poi))
           return (
             <button
               key={poi.id}
@@ -372,11 +402,12 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
               // Where you stand stays focusable (aria-disabled), so keyboard users can find it too.
               disabled={steps < 0}
               aria-disabled={steps === 0 || undefined}
-              aria-pressed={readOnly ? undefined : picking ? isNext : isTarget}
+              aria-pressed={inSession ? isTarget || isNext : picking ? isNext : isTarget}
               aria-label={steps > 0 ? `${name}, ${away}` : steps === 0 ? `${name}, you are here` : `${name}, out of reach`}
               onClick={(e) => {
                 // A keyboard click (detail 0) is never the tail of a drag.
-                if (readOnly || steps <= 0 || (e.detail !== 0 && gesture.current.moved > 5)) return
+                if (steps <= 0 || (e.detail !== 0 && gesture.current.moved > 5)) return
+                if (inSession) return saveWorld(WORLD_ID, toggleStop(stored, save, poi.id))
                 if (!picking) return saveWorld(WORLD_ID, setDestination(save, isTarget ? undefined : poi.id))
                 if (isTarget) return
                 saveWorld(WORLD_ID, setNext(save, poi.id))
@@ -406,13 +437,19 @@ function WandererMap({ stored, readOnly, liveMs, onStart }: { stored: WandererSa
             style={{ ...pos(tip.poi), left: Math.min(size.w - TIP_HALF, Math.max(TIP_HALF, pos(tip.poi)!.left)) }}
             aria-hidden="true"
           >
-            <strong>{isExplored(tip.poi) ? tip.poi.name : `${cap(rumour(tip.poi.biome))}…`}</strong>
+            <strong>{cap(nameOf(tip.poi))}{!isExplored(tip.poi) && '…'}</strong>
             {isExplored(tip.poi) && <span className="prose">{tale(tip.poi.type, tip.poi.id, region.character)}</span>}
-            <span>{isOnward(tip.poi.id) ? `${duration(onwardMs(tip.poi))} on from the first stop` : `${duration(eta(tip.steps))} away`}</span>
+            {!isDone(tip.poi.id) && (
+              <span>
+                {tipFrom ? `${duration(tipFrom.dist[tileIndex(tip.poi.x, tip.poi.y)] * MS_PER_TILE)} on from ${tipFrom.from.id === ids[0] ? 'the first stop' : 'the stop before'}`
+                  : eta(tip.steps) ? `${duration(eta(tip.steps))} away` : 'Covered by your saved time'}
+              </span>
+            )}
             <span className="meta">
-              {picking ? (tip.poi.id === save.destination ? 'Heading here first' : cap(`${press()} to go here next`))
-                : save.next === tip.poi.id ? (readOnly ? 'Second stop' : `Second stop, ${press()} to go here first`)
-                : save.destination === tip.poi.id ? (readOnly ? 'Heading here' : `Heading here, ${press()} to clear`) : readOnly ? '' : cap(`${press()} to head there`)}
+              {inSession ? (isDone(tip.poi.id) ? 'Reached this session' : save.destination === tip.poi.id ? 'Heading here' : cap(`${press()} to ${ids.includes(tip.poi.id) ? 'drop this stop' : 'add this stop'}`))
+                : picking ? (tip.poi.id === save.destination ? 'Heading here first' : cap(`${press()} to go here next`))
+                : ids.indexOf(tip.poi.id) > 0 ? `${save.next === tip.poi.id ? 'Second' : 'Later'} stop, ${press()} to go here first`
+                : save.destination === tip.poi.id ? `Heading here, ${press()} to clear` : cap(`${press()} to head there`)}
             </span>
           </div>
         )}

@@ -221,15 +221,19 @@ function SoundIcon({ on }: { on: boolean }) {
 function Recovery({ active, now, onFinish }: { active: ActiveSession; now: number; onFinish: () => void }) {
   const { creditUpTo, resume } = useStore.getState()
   const ref = useRef<HTMLDialogElement>(null)
-  const maxMin = Math.floor(creditedMs(active, now) / 60_000)
-  const [text, setText] = useState(() => String(Math.round(creditedMs(active, active.lastSeenAt) / 60_000)))
+  const allMs = creditedMs(active, now)
+  const seenMs = creditedMs(active, active.lastSeenAt)
+  const maxMin = Math.floor(allMs / 60_000)
+  // Nothing is chosen at first: only the person knows whether they carried on while the app was away.
+  const [count, setCount] = useState<'all' | 'seen' | 'other'>()
+  const [text, setText] = useState(() => String(Math.min(maxMin, Math.round((active.plannedMs ?? seenMs) / 60_000))))
   const minutes = Math.min(maxMin, Math.max(0, Math.round(Number(text)) || 0))
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal()
   }, [])
 
   const apply = (then: () => void) => {
-    creditUpTo(minutes * 60_000)
+    creditUpTo(count === 'all' ? allMs : count === 'seen' ? seenMs : minutes * 60_000)
     then()
   }
 
@@ -240,21 +244,34 @@ function Recovery({ active, now, onFinish }: { active: ActiveSession; now: numbe
         Your session was still running when Small Hours was last open, {duration(now - active.lastSeenAt)} ago.
         How much time should count?
       </p>
-      <label className="field inline">
-        <input
-          type="number"
-          min={0}
-          max={maxMin}
-          value={text}
-          aria-label="Minutes to count"
-          onChange={(e) => setText(e.target.value)}
-          onBlur={() => setText(String(minutes))}
-        />
-        <span>minutes (up to {maxMin})</span>
-      </label>
+      <fieldset>
+        <legend className="sr-only">Time to count</legend>
+        <div className="chips lengths">
+          {([['all', `All ${duration(allMs)}`], ['seen', `Only the first ${duration(seenMs)}`], ['other', 'Other']] as const).map(([id, label]) => (
+            <label key={id} className="chip">
+              <input type="radio" name="count" checked={count === id} onChange={() => setCount(id)} />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {count === 'other' && (
+        <label className="field inline">
+          <input
+            type="number"
+            min={0}
+            max={maxMin}
+            value={text}
+            aria-label="Minutes to count"
+            onChange={(e) => setText(e.target.value)}
+            onBlur={() => setText(String(minutes))}
+          />
+          <span>minutes (up to {maxMin})</span>
+        </label>
+      )}
       <div className="actions">
-        <button onClick={() => apply(onFinish)}>Finish session</button>
-        <button className="ember" onClick={() => apply(resume)}>Keep going</button>
+        <button disabled={!count} onClick={() => apply(onFinish)}>Finish session</button>
+        <button className="ember" disabled={!count} onClick={() => apply(resume)}>Keep going</button>
       </div>
     </dialog>
   )
@@ -281,7 +298,7 @@ function useIdle(ms: number) {
   return idle
 }
 
-/** The world's map over the session, read-only and live. Esc or a click outside closes it. */
+/** The world's map over the session, live. Esc or a click outside closes it. */
 function MapOverlay({ Panel, elapsedMs, onClose }: { Panel: NonNullable<WorldDefinition['Panel']>; elapsedMs: number; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -289,7 +306,7 @@ function MapOverlay({ Panel, elapsedMs, onClose }: { Panel: NonNullable<WorldDef
   }, [])
   return (
     <dialog ref={ref} className="dialog map-overlay" aria-label="Map" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
-      <Panel readOnly liveMs={elapsedMs} />
+      <Panel liveMs={elapsedMs} />
       <div className="actions">
         <button autoFocus onClick={onClose}>Close map</button>
       </div>

@@ -43,6 +43,22 @@ describe('regions', () => {
     expect(MOVE_ON_PCT).toBeGreaterThan(0)
   })
 
+  it('opens once every place is reached, even where no walk can uncover half the map', () => {
+    let save = newSave(1788458060)
+    const { pois } = regionFor(save)
+    const events = pois.map((p, i) => {
+      expect(canMoveOn(save)).toBe(false)
+      const out = travel({ ...save, destination: p.id }, { id: `s${i}`, creditedMs: 500 * 60_000, endedAt: i })
+      save = out.save
+      return out.events.includes('The road to a new region is open.')
+    })
+    expect(statsFor(save).exploredPct).toBeLessThan(MOVE_ON_PCT)
+    expect(canMoveOn(save)).toBe(true)
+    expect(events.indexOf(true)).toBe(pois.length - 1)
+    // "Every door" stays earned after the region is left behind.
+    expect(statsFor(moveOn(save))).toMatchObject({ reachedAll: true, reachedHere: 0, regions: 2 })
+  })
+
   it('moves on with journal and spare time intact, and starts the map afresh', () => {
     const base = newSave(1234)
     const poi = regionFor(base).pois[0]

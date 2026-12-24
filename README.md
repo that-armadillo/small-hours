@@ -6,7 +6,7 @@ Little moments, extraordinary worlds. Small Hours is a calm, session-based focus
 
 ## Worlds
 
-- **Wanderer** — every minute is a step. Pick a place on a generated map, start a session, and a small traveler walks there while you work. Arriving writes a journal entry, unlocks keepsakes and achievements, and reveals more of the region. Once a region is half explored you can move on to a new one.
+- **Wanderer** — every minute is a step. Pick a place on a generated map, start a session, and a small traveler walks there while you work. Arriving writes a journal entry, unlocks keepsakes and achievements, and reveals more of the region. Once a region is half explored, or every place in it is reached, you can move on to a new one.
 - Little Worlds and Observatory are planned.
 
 ## Features
