@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { DAY_MS, daylight, weatherAt } from './atmosphere'
+import { FAST_DAY_MS, skyAt } from '../sky'
+import { weatherAt } from './atmosphere'
 import { Biome } from './generate'
 
 /** Any audio node, param or method: calling it or reading from it gives another one, so every sound can be wired up. */
@@ -27,10 +28,10 @@ beforeEach(() => {
   made = []
   vi.useFakeTimers()
   // Wildlife depends on the clock and on chance: pin both to a clear noon where a bird sings every second.
-  let noon = DAY_MS / 2
-  while (weatherAt(noon) !== 'clear' || weatherAt(noon + 30_000) !== 'clear') noon += DAY_MS
+  let noon = FAST_DAY_MS / 2
+  while (weatherAt(noon) !== 'clear' || weatherAt(noon + 30_000) !== 'clear') noon += FAST_DAY_MS
   vi.setSystemTime(noon)
-  expect(daylight(noon)).toBe(1)
+  expect(skyAt(noon, 'fast').light).toBe(1)
   vi.spyOn(Math, 'random').mockReturnValue(0)
   vi.resetModules()
   vi.stubGlobal('AudioContext', FakeContext)
@@ -45,7 +46,7 @@ it('suspends audio when muted or finished, and wakes it when sound comes back', 
   const { createSoundscape } = await import('./audio')
   window.dispatchEvent(new Event('pointerdown'))
   const s = createSoundscape()
-  const at = (master: number) => s.update({ volume: { master, ambience: 1, footsteps: 1 }, biome: Biome.Grass, mode: 'rest' })
+  const at = (master: number) => s.update({ volume: { master, ambience: 1, footsteps: 1 }, biome: Biome.Grass, mode: 'rest', sky: 'fast' })
   at(1)
   expect(made).toHaveLength(1)
   const before = made[0].createOscillator.mock.calls.length

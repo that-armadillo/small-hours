@@ -38,9 +38,9 @@ describe('sameAsLast', () => {
 describe('describeStart', () => {
   const name = (id?: string) => cats.find((c) => c.id === id)?.name ?? 'No activity'
   it('says activity and length', () => {
-    expect(describeStart({ worldId: 'w', categoryId: 'reading', plannedMs: 25 * 60_000 }, name)).toBe('Reading · 25 min')
-    expect(describeStart({ worldId: 'w', untilArrival: true, plannedMs: 60_000 }, name)).toBe('No activity · until I arrive')
-    expect(describeStart({ worldId: 'w' }, name)).toBe('No activity · open-ended')
+    expect(describeStart({ worldId: 'w', categoryId: 'reading', plannedMs: 25 * 60_000 }, name)).toBe('Reading, 25 min')
+    expect(describeStart({ worldId: 'w', untilArrival: true, plannedMs: 60_000 }, name)).toBe('No activity, until I arrive')
+    expect(describeStart({ worldId: 'w' }, name)).toBe('No activity, open-ended')
   })
   it('rounds the goal up to whole minutes', () => {
     expect(goalMinutes(1)).toBe(1)

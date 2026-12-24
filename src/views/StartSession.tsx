@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { AddCategory } from '../components'
+import { Candle } from '../candles'
+import { AddCategory, BackArrow } from '../components'
 import { PRESETS } from '../prefs'
 import { goalMinutes } from '../quickStart'
 import { useStore } from '../store'
 import { type WorldDefinition, startAllowed, warmScene } from '../worlds'
+import { WithCamp } from './WithCamp'
 
-export function StartSession({ world, onCancel }: { world: WorldDefinition; onCancel: () => void }) {
+export function StartSession({ world, onCancel, onMap }: { world: WorldDefinition; onCancel: () => void; onMap: () => void }) {
   const all = useStore((s) => s.categories)
   const categories = all.filter((c) => !c.archived)
   const startSession = useStore((s) => s.startSession)
@@ -35,7 +37,7 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
     duration === 'open' ? undefined : duration === 'custom' ? customMin : duration === 'goal' ? goalMinutes(goalMs ?? 0) : duration
 
   const begin = () =>
-    allowed && startSession({
+    startSession({
       categoryId,
       description: description.trim() || undefined,
       plannedMs: minutes && minutes * 60_000,
@@ -45,32 +47,30 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
 
   if (!allowed) {
     return (
-      <div className="start">
-        <h2>Start a session</h2>
-        <p>{world.startBlockedHint ?? 'Not ready to start yet.'}</p>
-        <div className="actions">
-          <button className="primary" onClick={onCancel}>Back to {world.name}</button>
-        </div>
-      </div>
+      <WithCamp world={world} className="start">
+        <button className="text back" onClick={onCancel}><BackArrow />Camp</button>
+        <h1>Where to?</h1>
+        <p>Your traveler needs somewhere to walk to first.</p>
+        <button className="ember" onClick={onMap}>{world.startBlockedHint ?? 'Open the map'}</button>
+      </WithCamp>
     )
   }
 
   return (
-    <div className="start">
-      <button className="text back" onClick={onCancel}>← {world.name}</button>
-      <h2 className="start-title">Start a session</h2>
-      {destination && <p className="start-destination">Heading to <strong>{destination}</strong>{nextStop && <>, then <strong>{nextStop}</strong></>}</p>}
+    <WithCamp world={world} className="start">
+      <button className="text back" onClick={onCancel}><BackArrow />Camp</button>
+      <h1>What's the plan?</h1>
 
       <fieldset>
-        <legend>Activity</legend>
-        <div className="chips">
+        <legend className="sr-only">Activity</legend>
+        <div className="chips picks">
           {[{ id: undefined, name: 'None' }, ...categories].map((c) => (
             <label key={c.id ?? 'none'} className="chip">
               <input type="radio" name="category" checked={categoryId === c.id} onChange={() => setCategoryId(c.id)} />
               {c.name}
             </label>
           ))}
-          <button ref={addButton} className="chip chip-add" aria-label="Add a category" aria-expanded={adding} onClick={() => setAdding(!adding)}>+ Add</button>
+          <button ref={addButton} className="chip chip-add" aria-label="Add an activity" aria-expanded={adding} onClick={() => setAdding(!adding)}>+ New</button>
         </div>
         {adding && (
           <div onKeyDown={(e) => e.key === 'Escape' && closeAdd()}>
@@ -80,17 +80,26 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
       </fieldset>
 
       <label className="field">
-        <span>What are you doing? <span className="muted">(optional)</span></span>
+        <span>Add a note</span>
         <input value={description} onChange={(e) => setDescription(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && begin()} placeholder="Read my book" maxLength={80} enterKeyHint="go" />
       </label>
 
       <fieldset>
-        <legend>Duration</legend>
-        <div className="chips">
-          {([...(goalMs !== undefined ? ['goal' as const] : []), 'open', ...PRESETS, 'custom'] as const).map((d) => (
+        <legend>How long?</legend>
+        <div className="candles">
+          {PRESETS.map((d) => (
+            <label key={d} className="candle-pick">
+              <input type="radio" name="duration" aria-label={`${d} minutes`} checked={duration === d} onChange={() => setDuration(d)} />
+              <Candle tall={5 + Math.round(d * 0.42)} lit={duration === d} />
+              <span aria-hidden="true">{d}</span>
+            </label>
+          ))}
+        </div>
+        <div className="chips lengths">
+          {([...(goalMs !== undefined ? ['goal' as const] : []), 'open', 'custom'] as const).map((d) => (
             <label key={d} className="chip">
               <input type="radio" name="duration" checked={duration === d} onChange={() => setDuration(d)} />
-              {d === 'open' ? 'Open-ended' : d === 'custom' ? 'Custom' : d === 'goal' ? `Until I arrive (~${goalMinutes(goalMs ?? 0)} min)` : `${d} min`}
+              {d === 'open' ? 'Open-ended' : d === 'custom' ? 'Other' : `Until I arrive, ${goalMinutes(goalMs ?? 0)} min`}
             </label>
           ))}
         </div>
@@ -101,26 +110,19 @@ export function StartSession({ world, onCancel }: { world: WorldDefinition; onCa
               min={1}
               max={600}
               value={customText}
-              aria-label="Custom length in minutes"
+              aria-label="Length in minutes"
               onChange={(e) => setCustomText(e.target.value)}
               onBlur={() => setCustomText(String(customMin))}
             />
             <span>minutes</span>
           </label>
         )}
-        <p className="muted small">Planned time is a gentle guide. You can keep going or stop at any time.</p>
+        {destination && <p className="meta">Heading to {destination}{nextStop && `, then ${nextStop}`}. You can stop early or keep going.</p>}
       </fieldset>
 
-      <div className="actions">
-        <button className="text" onClick={onCancel}>Cancel</button>
-        <button
-          className="primary big"
-          disabled={!allowed}
-          onClick={begin}
-        >
-          Begin
-        </button>
+      <div className="page-foot">
+        <button className="ember" onClick={begin}>Begin</button>
       </div>
-    </div>
+    </WithCamp>
   )
 }

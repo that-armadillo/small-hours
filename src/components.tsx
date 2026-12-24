@@ -1,16 +1,21 @@
-import { useEffect, useState } from 'react'
+import { type CSSProperties, useEffect, useState } from 'react'
 import type { CompletedSession } from './session/engine'
 import { type ActivityCategory, useStore } from './store'
 
-/** Labelled progress bar. The fill eases between updates, so it moves smoothly instead of ticking. */
-export function Bar({ label, value, max, valueText }: { label: string; value: number; max: number; valueText?: string }) {
-  const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0
+export function BackArrow() {
   return (
-    <div className="meter">
-      <span className="meter-label">{label}</span>
-      <div className="meter-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-valuetext={valueText}>
-        <div className="meter-fill" style={{ width: `${pct}%` }} />
-      </div>
+    <svg width="18" height="18" viewBox="0 0 9 9" shapeRendering="crispEdges" fill="currentColor" aria-hidden="true">
+      <path d="M0 4h1v-1h1v-1h1v-1h1v2h5v3h-5v2h-1v-1h-1v-1h-1v-1h-1z" />
+    </svg>
+  )
+}
+
+/** Progress as footprints: the lit ones are walked. */
+export function Trail({ label, value, valueText }: { label: string; value: number; valueText?: string }) {
+  const at = Math.min(1, Math.max(0, value))
+  return (
+    <div className="trail" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(at * 100)} aria-valuetext={valueText}>
+      <div style={{ '--at': at } as CSSProperties} />
     </div>
   )
 }
@@ -40,29 +45,19 @@ export function useNow() {
   return now
 }
 
-/** `when` picks what each row shows beside the length: the day (default) or, inside a day's group, the time. */
-export function SessionList({ sessions, when = 'date', onEdit }: { sessions: CompletedSession[]; when?: 'date' | 'time'; onEdit?: (s: CompletedSession) => void }) {
+/** One day's sessions: what, for how long, and when it ended. */
+export function SessionList({ sessions, onEdit }: { sessions: CompletedSession[]; onEdit: (s: CompletedSession) => void }) {
   const categoryName = useCategoryName()
-  if (!sessions.length) return <p className="muted">Nothing here yet. Your first session will appear here.</p>
   return (
     <ul className="sessions">
       {sessions.map((s) => (
         <li key={s.id}>
           <span>
-            <strong>{categoryName(s.categoryId)}</strong>
-            {s.description && <span className="muted"> · {s.description}</span>}
+            {categoryName(s.categoryId)}
+            <span className="note">{[s.description, dateText(s.endedAt, { hour: 'numeric', minute: '2-digit' })].filter(Boolean).join(', ')}</span>
           </span>
-          <span className="muted">
-            {when === 'time'
-              ? dateText(s.endedAt, { hour: 'numeric', minute: '2-digit' })
-              : dateText(s.endedAt, { month: 'short', day: 'numeric' })}{' '}
-            · {duration(s.creditedMs)}
-            {onEdit && (
-              <button className="text row-edit" aria-label={`Edit ${categoryName(s.categoryId)} session, ${duration(s.creditedMs)}`} onClick={() => onEdit(s)}>
-                Edit
-              </button>
-            )}
-          </span>
+          <span>{duration(s.creditedMs)}</span>
+          <button className="text" aria-label={`Edit ${categoryName(s.categoryId)} session, ${duration(s.creditedMs)}`} onClick={() => onEdit(s)}>Edit</button>
         </li>
       ))}
     </ul>
@@ -72,7 +67,7 @@ export function SessionList({ sessions, when = 'date', onEdit }: { sessions: Com
 /** Radio chips for an activity, "None" first. */
 export function ActivityChips({ name, categories, value, onChange }: { name: string; categories: ActivityCategory[]; value?: string; onChange: (id?: string) => void }) {
   return (
-    <div className="chips">
+    <div className="chips picks">
       {[{ id: undefined, name: 'None' }, ...categories].map((c) => (
         <label key={c.id ?? 'none'} className="chip">
           <input type="radio" name={name} checked={value === c.id} onChange={() => onChange(c.id)} />
@@ -96,7 +91,7 @@ export function AddCategory({ onAdded, autoFocus }: { onAdded?: (id: string) => 
         setName('')
       }}
     >
-      <input autoFocus={autoFocus} aria-label="New category name" placeholder="New category…" value={name} onChange={(e) => setName(e.target.value)} />
+      <input autoFocus={autoFocus} aria-label="New activity" placeholder="New activity" value={name} onChange={(e) => setName(e.target.value)} />
       <button type="submit" disabled={!name.trim()}>Add</button>
     </form>
   )

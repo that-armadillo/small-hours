@@ -1,3 +1,5 @@
+import type { SkyMode } from './sky'
+
 /** Reduce motion: follow the system setting, or force it on or off. */
 export type Motion = 'system' | 'reduce' | 'full'
 
@@ -23,7 +25,9 @@ export interface Prefs {
   volume: Volume
   /** Chime, and notify when the tab is hidden, when a session's time is up or an "Until I arrive" one gets there. Opt-in. */
   arrivalAlert: boolean
-  /** End of the week (its following Monday) whose recap was dismissed on Home. */
+  /** Follow the real sun and moon, or run through a whole day every 20 minutes. */
+  sky: SkyMode
+  /** End of the week (its following Monday) whose recap was dismissed in History. */
   recapDismissed?: number
   /** When a save file was last exported, and when Home's backup reminder was last dismissed. */
   lastExportAt?: number
@@ -31,7 +35,7 @@ export interface Prefs {
 }
 
 export const DEFAULT_VOLUME: Volume = { master: 0, ambience: 1, footsteps: 1 }
-export const DEFAULT_PREFS: Prefs = { motion: 'system', duration: 'goal', volume: DEFAULT_VOLUME, arrivalAlert: false }
+export const DEFAULT_PREFS: Prefs = { motion: 'system', duration: 'goal', volume: DEFAULT_VOLUME, arrivalAlert: false, sky: 'real' }
 
 const level = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback)
 
@@ -58,6 +62,7 @@ export function normalizePrefs(value: unknown): Prefs {
     duration: duration === 'goal' || duration === 'open' || PRESETS.includes(duration as (typeof PRESETS)[number]) ? (duration as DurationPref) : DEFAULT_PREFS.duration,
     volume: normalizeVolume(v.volume),
     arrivalAlert: v.arrivalAlert === true,
+    sky: v.sky === 'fast' ? 'fast' : DEFAULT_PREFS.sky,
     ...time('recapDismissed', v.recapDismissed),
     ...time('lastExportAt', v.lastExportAt),
     ...time('backupDismissedAt', v.backupDismissedAt),

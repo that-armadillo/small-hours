@@ -1,29 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { DAY_MS } from './atmosphere'
-import { celestialArc, skyStopsAt } from './pixiScene'
+import { FAST_DAY_MS, skyAt } from '../sky'
+import { skyStops } from './pixiScene'
 
-describe('time-of-day sky and celestial arc', () => {
-  it('produces distinct sky palettes for night, dawn, day, and dusk', () => {
-    const night = skyStopsAt(0)
-    const dawn = skyStopsAt(DAY_MS * 0.25)
-    const day = skyStopsAt(DAY_MS * 0.5)
-    const dusk = skyStopsAt(DAY_MS * 0.75)
-    expect(night).not.toEqual(dawn)
-    expect(dawn).not.toEqual(day)
-    expect(day).not.toEqual(dusk)
-    expect(dusk).not.toEqual(night)
-    expect(dawn).not.toEqual(dusk)
-  })
-
-  it('places sun and moon opposite each other across the day cycle', () => {
-    const noon = celestialArc(DAY_MS * 0.5, 400)
-    expect(noon.sunVis).toBeCloseTo(1, 3)
-    expect(noon.moonVis).toBe(0)
-    expect(noon.sunY).toBeLessThan(noon.moonY)
-
-    const midnight = celestialArc(0, 400)
-    expect(midnight.moonVis).toBeCloseTo(1, 3)
-    expect(midnight.sunVis).toBe(0)
-    expect(midnight.moonY).toBeLessThan(midnight.sunY)
+describe('sky colours', () => {
+  it('differ between night, dawn, day and dusk', () => {
+    const at = (part: number) => skyStops(skyAt(FAST_DAY_MS * part, 'fast')).join()
+    expect(new Set([at(0), at(0.25), at(0.5), at(0.75)]).size).toBe(4)
   })
 })

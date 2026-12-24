@@ -44,8 +44,8 @@ export function EditSession({ session, onClose }: { session: CompletedSession; o
       onClick={(e) => e.target === ref.current && onClose()}
     >
       <h2 id="edit-title">{confirming ? 'Remove this session?' : 'Edit session'}</h2>
-      <p className="muted small">
-        {dateText(session.endedAt, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · {duration(session.creditedMs)}
+      <p className="meta">
+        {dateText(session.endedAt, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}, {duration(session.creditedMs)}
       </p>
       {confirming ? (
         <>
@@ -67,7 +67,7 @@ export function EditSession({ session, onClose }: { session: CompletedSession; o
             <ActivityChips name="edit-category" categories={categories} value={categoryId} onChange={setCategoryId} />
           </fieldset>
           <label className="field">
-            <span>Note <span className="muted">(optional)</span></span>
+            <span>Note</span>
             <input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={80} />
           </label>
           <label className="field inline">
@@ -82,11 +82,11 @@ export function EditSession({ session, onClose }: { session: CompletedSession; o
             />
             <span>minutes{!logged && ` (up to ${maxMin})`}</span>
           </label>
-          {!logged && <p className="muted small">Shortening a session changes your totals only; the journey it walked stays.</p>}
+          {!logged && <p className="meta">Shortening a session changes your totals only; the journey it walked stays.</p>}
           <div className="actions">
-            <button type="button" className="text danger-text" onClick={() => setConfirming(true)}>Remove…</button>
+            <button type="button" className="text danger" onClick={() => setConfirming(true)}>Remove…</button>
             <button type="button" onClick={onClose}>Cancel</button>
-            <button type="submit" className="primary">Save</button>
+            <button type="submit" className="ember">Save</button>
           </div>
         </form>
       )}

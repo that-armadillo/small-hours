@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { backupDue } from './backup'
+import { BackArrow } from './components'
 import { type Route, parseRoute, routeHash } from './route'
 import { useStorageFailing } from './storageHealth'
 import { useStore } from './store'
@@ -9,11 +11,10 @@ import { Home } from './views/Home'
 import { Settings } from './views/Settings'
 import { StartSession } from './views/StartSession'
 import { Summary } from './views/Summary'
-import { WorldHome } from './views/WorldHome'
+import { WorldMap } from './views/WorldMap'
 import { worlds } from './worlds'
 
 const NAV = [
-  ['home', 'Home'],
   ['history', 'History'],
   ['settings', 'Settings'],
 ] as const
@@ -65,7 +66,7 @@ function Screens() {
         active={active}
         onFinished={(s, events, undo) => {
           setSummary({ session: s, events, undo })
-          if (s.worldId) go({ view: 'world', worldId: s.worldId })
+          go({ view: 'home' })
         }}
       />
     )
@@ -83,44 +84,55 @@ function Screens() {
     )
   }
 
-  // World pages belong under Home in the nav.
-  const section = view === 'world' || view === 'start' || view === 'atlas' ? 'home' : view
+  const camp = () => go({ view: 'home' })
+  if (view === 'home') {
+    return (
+      <Home
+        bar={<TopBar view={view} go={go} />}
+        onMap={(id) => go({ view: 'world', worldId: id })}
+        onStart={(id) => go({ view: 'start', worldId: id })}
+      />
+    )
+  }
+  if (view === 'world' && world) return <WorldMap world={world} onStart={() => go({ view: 'start', worldId: world.id })} onBack={camp} />
+  if (view === 'start' && world) return <StartSession world={world} onCancel={camp} onMap={() => go({ view: 'world', worldId: world.id })} />
 
   return (
     <div className="shell">
-      <header>
-        <h1>
-          <button className="brand" onClick={() => go({ view: 'home' })}>Small Hours</button>
-        </h1>
-        <nav>
-          {NAV.map(([id, label]) => (
-            <button key={id} className="ghost" aria-current={section === id ? 'page' : undefined} onClick={() => go({ view: id })}>
-              {label}
-            </button>
-          ))}
-        </nav>
-      </header>
+      <TopBar view={view} go={go} />
       <main key={view} className="fade-in">
-        {view === 'home' && (
-          <Home
-            onOpenWorld={(id) => go({ view: 'world', worldId: id })}
-            onStartWorld={(id) => go({ view: 'start', worldId: id })}
-          />
+        {view === 'atlas' && world ? (
+          <button className="text back" onClick={() => go({ view: 'journal', worldId: world.id })}><BackArrow />Journal</button>
+        ) : (
+          <button className="text back phone-only" onClick={camp}><BackArrow />Camp</button>
         )}
-        {view === 'world' && world && (
-          <WorldHome world={world} onStart={() => go({ view: 'start', worldId: world.id })} onBack={() => go({ view: 'home' })} />
-        )}
-        {view === 'atlas' && world?.Atlas && (
-          <>
-            <button className="text back" onClick={() => go({ view: 'world', worldId: world.id })}>← {world.name}</button>
-            <world.Atlas />
-          </>
-        )}
-        {view === 'start' && world && <StartSession world={world} onCancel={() => go({ view: 'world', worldId: world.id })} />}
+        {view === 'journal' && world?.Journal && <world.Journal />}
+        {view === 'atlas' && world?.Atlas && <world.Atlas />}
         {view === 'history' && <History />}
         {view === 'settings' && <Settings />}
       </main>
     </div>
+  )
+}
+
+/** The way home and to History and Settings. On a phone the inner pages have a back button instead. */
+function TopBar({ view, go }: { view: Route['view']; go: (r: Route) => void }) {
+  const sessions = useStore((s) => s.sessions)
+  const prefs = useStore((s) => s.prefs)
+  // The backup reminder itself is in Settings; here it is only a small light.
+  const nudge = backupDue(sessions, prefs, Date.now())
+  return (
+    <header className="bar">
+      <button className="text brand" onClick={() => go({ view: 'home' })}>Small Hours</button>
+      <nav>
+        {NAV.map(([id, label]) => (
+          <button key={id} className="text" aria-current={view === id ? 'page' : undefined} onClick={() => go({ view: id })}>
+            {label}
+            {id === 'settings' && nudge && <span className="ember-dot" role="img" aria-label="(time for a backup)" />}
+          </button>
+        ))}
+      </nav>
+    </header>
   )
 }
 
@@ -136,7 +148,7 @@ function StorageWarning() {
     <div className="storage-warning" role="alert">
       <p>
         <strong>Small Hours can't save in this browser right now.</strong> Storage may be full or blocked. Everything is kept while
-        this tab stays open; export a save from Settings › Data to be safe.
+        this tab stays open; export a save from Settings to be safe.
       </p>
       <button className="text" onClick={() => setDismissed(true)}>Dismiss</button>
     </div>

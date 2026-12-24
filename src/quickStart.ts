@@ -27,8 +27,8 @@ export function sameAsLast(
   return { worldId, categoryId, plannedMs: last.plannedMs }
 }
 
-/** A short description of those options: "Reading · until I arrive". */
+/** A short description of those options: "Reading, until I arrive". */
 export function describeStart(opts: StartOptions, categoryName: (id?: string) => string): string {
   const length = opts.untilArrival ? 'until I arrive' : opts.plannedMs ? `${Math.round(opts.plannedMs / 60_000)} min` : 'open-ended'
-  return `${opts.categoryId ? categoryName(opts.categoryId) : 'No activity'} · ${length}`
+  return `${opts.categoryId ? categoryName(opts.categoryId) : 'No activity'}, ${length}`
 }

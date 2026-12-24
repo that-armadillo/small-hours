@@ -33,7 +33,7 @@ export function LogSession({ onClose }: { onClose: () => void }) {
       onClick={(e) => e.target === ref.current && onClose()}
     >
       <h2 id="log-title">Log a session</h2>
-      <p className="muted small">For time you forgot to start. It joins your history and totals; your traveler stays where they are.</p>
+      <p className="meta">For time you forgot to start. It joins your history and totals; your traveler stays where they are.</p>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -46,7 +46,7 @@ export function LogSession({ onClose }: { onClose: () => void }) {
           <ActivityChips name="log-category" categories={categories} value={categoryId} onChange={setCategoryId} />
         </fieldset>
         <label className="field">
-          <span>Note <span className="muted">(optional)</span></span>
+          <span>Note</span>
           <input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={80} />
         </label>
         <label className="field">
@@ -67,7 +67,7 @@ export function LogSession({ onClose }: { onClose: () => void }) {
         </label>
         <div className="actions">
           <button type="button" onClick={onClose}>Cancel</button>
-          <button type="submit" className="primary">Add session</button>
+          <button type="submit" className="ember">Add session</button>
         </div>
       </form>
     </dialog>

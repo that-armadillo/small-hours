@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Bar, duration } from '../components'
+import { Trail, duration } from '../components'
 import { useReducedMotion } from '../motion'
 import { useStore } from '../store'
 import type { SceneProps } from '../worlds'
@@ -15,6 +15,7 @@ import { tale } from './lore'
 import { previewJourney, rumour } from './travel'
 
 const ARRIVAL_CARD_MS = 9000
+const upperFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 
 let pixi: Promise<typeof import('./pixiScene')> | undefined
 /**
@@ -35,11 +36,12 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
   const save = isSave(raw) ? raw : undefined
   const carry = save?.carryMs ?? 0
   const steps = Math.floor((carry + elapsedMs) / MS_PER_TILE)
-  // Only changes when a whole tile is walked; the bar below fills the gaps between tiles.
+  // Only changes when a whole tile is walked; the trail below fills the gaps between tiles.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const journey = useMemo(() => save && previewJourney(save, elapsedMs), [save, steps])
 
   const reduced = useReducedMotion()
+  const sky = useStore((s) => s.prefs.sky)
   const walking = !!journey?.destination && !journey.arrived
   const state: SceneState = {
     biome: journey?.biome ?? Biome.Grass,
@@ -48,6 +50,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
     landmark: journey?.destination?.type,
     palette: save && paletteFor(save).id,
     reduced,
+    sky,
   }
 
   const volume = useStore((s) => s.prefs.volume)
@@ -70,8 +73,8 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
     return () => clearTimeout(id)
   }, [state.mode])
   useEffect(() => {
-    soundscape.current?.update({ volume, biome: state.biome, mode: state.mode, nearWater: !!journey?.nearWater, camping })
-  }, [volume, state.biome, state.mode, journey?.nearWater, camping]) // eslint-disable-line react-hooks/exhaustive-deps
+    soundscape.current?.update({ volume, biome: state.biome, mode: state.mode, sky, nearWater: !!journey?.nearWater, camping })
+  }, [volume, state.biome, state.mode, sky, journey?.nearWater, camping]) // eslint-disable-line react-hooks/exhaustive-deps
   // Counted, not read from `arrived`: with a stop queued the traveler sets off again, which a throttled tab could miss.
   const arrivals = journey?.arrivals ?? 0
   const seenArrivals = useRef(arrivals)
@@ -139,14 +142,13 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
 
   useEffect(() => {
     scene.current?.set(state)
-  }, [state.biome, state.mode, state.arrived, state.landmark, state.palette, state.reduced]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state.biome, state.mode, state.arrived, state.landmark, state.palette, state.reduced, sky]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const frac = walking ? ((carry + elapsedMs) % MS_PER_TILE) / MS_PER_TILE : 0
   const progress = journey?.arrived ? 1 : journey?.totalSteps ? Math.min(1, (journey.stepsTaken + frac) / journey.totalSteps) : 0
-  // The ring on the timer is this session; the bar is the whole trip. Say plainly how they relate.
+  // The timer is this session; the trail is the whole trip.
   const toGoMs = journey?.totalSteps ? Math.max(0, journey.totalSteps - journey.stepsTaken - frac) * MS_PER_TILE : 0
-  const sessionLeftMs = session.plannedMs === undefined ? undefined : Math.max(0, session.plannedMs - elapsedMs)
-  const toGo = `${duration(toGoMs)} of walking to go` + (sessionLeftMs !== undefined && toGoMs > sessionLeftMs ? ', more than this session' : '')
+  const toGo = `${duration(toGoMs)} to go`
   const name = journey?.destination?.known ? journey.destination.name : journey?.destination ? rumour(journey.destination.biome) : 'somewhere unexplored'
 
   return (
@@ -154,20 +156,20 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
       <div className="scene" data-biome={BIOME_NAMES[state.biome]} aria-hidden="true" ref={host} />
       {arrivalCard && save && (
         <div className="arrival-card" role="status">
-          <span className="eyebrow">You reached</span>
+          <h2>You reached</h2>
           <strong>{arrivalCard.name}</strong>
-          <span className="muted">{tale(arrivalCard.type, arrivalCard.id, regionFor(save).character)}</span>
+          <span className="prose">{tale(arrivalCard.type, arrivalCard.id, regionFor(save).character)}</span>
         </div>
       )}
-      {!immersive && (journey?.destination || hud) && (
+      {!immersive && !arrivalCard && (journey?.destination || hud) && (
         <div className="hud">
           {journey?.destination && (
             <>
-              <p className="hud-note" aria-live={arrivalCard ? undefined : 'polite'}>{journey.arrived ? `You reached ${name}.` : `Heading for ${name}`}{journey.next && (journey.arrived ? ` Next: ${journey.next}.` : `, then ${journey.next}`)}</p>
+              <p aria-live="polite">{journey.arrived ? `You reached ${name}.` : upperFirst(name)}{journey.next && (journey.arrived ? ` Next: ${journey.next}.` : `, then ${journey.next}`)}</p>
               {!journey.arrived && (
                 <>
-                  <Bar label="Trip" value={progress} max={1} valueText={toGo} />
-                  <p className="hud-note hud-eta">{toGo}</p>
+                  <p className="hud-eta">{toGo}</p>
+                  <Trail label="Trip" value={progress} valueText={toGo} />
                 </>
               )}
             </>

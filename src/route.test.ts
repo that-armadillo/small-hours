@@ -10,6 +10,7 @@ describe('route', () => {
       { view: 'world', worldId: 'wanderer' },
       { view: 'start', worldId: 'wanderer' },
       { view: 'atlas', worldId: 'wanderer' },
+      { view: 'journal', worldId: 'wanderer' },
     ]
     for (const r of routes) expect(parseRoute(routeHash(r))).toEqual(r)
   })

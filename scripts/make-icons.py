@@ -6,15 +6,15 @@ N = 32
 def hexrgb(h): return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 def mix(a, b, t): return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
-TOP, MID, LOW = hexrgb('#1b1a2e'), hexrgb('#3a2f62'), hexrgb('#7a4f6e')
+TOP, MID, LOW = hexrgb('#071a26'), hexrgb('#12404a'), hexrgb('#4d8a80')
 px = [[None] * N for _ in range(N)]
 for y in range(N):
     t = y / (N - 1)
     c = mix(TOP, MID, t / 0.55) if t < 0.55 else mix(MID, LOW, (t - 0.55) / 0.45)
     for x in range(N): px[y][x] = c
 for x, y in [(6, 6), (11, 3), (26, 4), (4, 13), (15, 8), (28, 15)]:
-    px[y][x] = hexrgb('#e8e6ff')
-moon = hexrgb('#f6d39a')
+    px[y][x] = hexrgb('#ffedc7')
+moon = hexrgb('#ffc766')
 for y in range(N):
     for x in range(N):
         if math.hypot(x - 21.5, y - 10.5) <= 4.6: px[y][x] = moon
@@ -22,16 +22,16 @@ for y in range(N):
 for x in range(N):
     back = round(21 - 3 * math.sin((x + 3) / 5.5))
     near = round(25 - 1.5 * math.sin((x - 4) / 6))
-    for y in range(back, N): px[y][x] = hexrgb('#4b3f66')
-    for y in range(near, N): px[y][x] = hexrgb('#2f4a45')
+    for y in range(back, N): px[y][x] = hexrgb('#16414b')
+    for y in range(near, N): px[y][x] = hexrgb('#2f5a34')
 # A path winding toward the moon.
 for x, y in [(9, 31), (10, 30), (11, 29), (12, 29), (13, 28), (14, 28), (15, 27), (16, 27), (17, 26), (16, 25)]:
-    px[y][x] = hexrgb('#c9a77a')
+    px[y][x] = hexrgb('#d8a45c')
 # The traveler: head, cloak, satchel.
-for x, y, c in [(15, 19, '#f3ece0'), (16, 19, '#f3ece0'), (15, 20, '#f3ece0'), (16, 20, '#f3ece0'),
-                (14, 21, '#f2b880'), (15, 21, '#f2b880'), (16, 21, '#f2b880'), (17, 21, '#f2b880'),
-                (14, 22, '#f2b880'), (15, 22, '#f2b880'), (16, 22, '#f2b880'), (17, 22, '#8a5a3c'),
-                (15, 23, '#f2b880'), (16, 23, '#f2b880'), (15, 24, '#5a3d2b'), (16, 24, '#5a3d2b')]:
+for x, y, c in [(15, 19, '#7a4a2c'), (16, 19, '#7a4a2c'), (15, 20, '#7a4a2c'), (16, 20, '#f2c79a'),
+                (14, 21, '#d9541e'), (15, 21, '#d9541e'), (16, 21, '#d9541e'), (17, 21, '#d9541e'),
+                (14, 22, '#d9541e'), (15, 22, '#d9541e'), (16, 22, '#d9541e'), (17, 22, '#8a5c36'),
+                (15, 23, '#d9541e'), (16, 23, '#d9541e'), (15, 24, '#3a2415'), (16, 24, '#3a2415')]:
     px[y][x] = hexrgb(c)
 
 def png(size, path):

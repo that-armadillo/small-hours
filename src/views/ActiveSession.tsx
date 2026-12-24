@@ -137,19 +137,18 @@ export function ActiveSessionView({ active, onFinished }: Props) {
       {Scene ? (
         <Scene session={active} elapsedMs={elapsed} paused={scenePaused} immersive={immersive} hud={null} />
       ) : (
-        <>
-          <div className="scene" aria-hidden="true" />
-        </>
+        <div className="scene" aria-hidden="true" />
       )}
       <div className="session-ui">
-        {/* Always takes up its line, so the timer stays put when details are hidden. */}
+        <p className={`timer${reached ? ' is-done' : ''}${elapsed >= 3_600_000 ? ' is-long' : ''}`} role="timer" aria-label={`Elapsed ${duration(elapsed)}`}>{clock(elapsed)}</p>
+        {/* The timer itself stays silent; screen readers hear progress every five minutes instead of every second. */}
+        <p className="sr-only" aria-live="polite">{milestone ? `${duration(milestone * ANNOUNCE_MS)} elapsed` : ''}</p>
         <div className="session-label">
           {editing ? (
             noteField
           ) : !immersive && (
             <>
-              {active.categoryId && categoryName(active.categoryId)}
-              {active.categoryId && active.description && ' · '}
+              {active.categoryId && <span>{categoryName(active.categoryId)}{active.description && <span className="comma">,</span>}</span>}
               {canNote ? (
                 <button
                   className={`text session-note-open${active.description ? '' : ' is-empty'}${idle && !paused ? ' is-idle' : ''}`}
@@ -165,37 +164,33 @@ export function ActiveSessionView({ active, onFinished }: Props) {
             </>
           )}
         </div>
-        <div className={`timer-ring${planned !== undefined ? ' has-ring' : ''}${reached ? ' is-done' : ''}`}>
-          {planned !== undefined && <ProgressRing fraction={elapsed / planned} />}
-          <p className="timer" role="timer" aria-label={`Elapsed ${duration(elapsed)}`}>{clock(elapsed)}</p>
-        </div>
-        {/* The timer itself stays silent; screen readers hear progress every five minutes instead of every second. */}
-        <p className="sr-only" aria-live="polite">{milestone ? `${duration(milestone * ANNOUNCE_MS)} elapsed` : ''}</p>
         <p className="session-message" aria-live="polite">
-          {paused ? 'Resting. Take all the time you need.' : reached ? `Your planned ${duration(planned)} is complete. Keep going as long as you like.` : ''}
+          {paused ? 'Resting. Take all the time you need.' : reached ? `Your ${duration(planned)} is up. Keep going as long as you like.` : ''}
         </p>
+        {!immersive && !paused && planned !== undefined && !reached && !active.untilArrival && (
+          <p className="session-plan">{duration(Math.ceil((planned - elapsed) / 60_000) * 60_000)} left of {duration(planned)}</p>
+        )}
       </div>
       <div className={`session-bar${idle && !paused ? ' is-idle' : ''}`}>
         {immersive ? (
-          <button className="ghost" onClick={() => setImmersive(false)}>Show details</button>
+          <button className="text" onClick={() => setImmersive(false)}>Show details</button>
         ) : (
           <>
             {paused ? (
-              <button className="primary" aria-keyshortcuts="Space" title="Resume (Space)" onClick={resume}>Resume</button>
+              <button className="text is-lit" aria-keyshortcuts="Space" title="Resume (Space)" onClick={resume}>Resume</button>
             ) : (
-              <button aria-keyshortcuts="Space" title="Pause (Space)" onClick={pause}>Pause</button>
+              <button className="text" aria-keyshortcuts="Space" title="Pause (Space)" onClick={pause}>Pause</button>
             )}
-            <button onClick={end}>End session</button>
+            {World?.Panel && <button className="text" onClick={() => setMapOpen(true)}>Map</button>}
             {Scene && (
-              <button className="sound-toggle" aria-label="Sound" aria-pressed={sound} onClick={() => setVolume({ master: sound ? 0 : lastMaster.current })}>
-                <span aria-hidden="true">{sound ? '♪ On' : '♪ Off'}</span>
+              <button className="text" aria-label="Sound" aria-pressed={sound} title={sound ? 'Sound is on' : 'Sound is off'} onClick={() => setVolume({ master: sound ? 0 : lastMaster.current })}>
+                <SoundIcon on={sound} />
               </button>
             )}
-            {World?.Panel && <button onClick={() => setMapOpen(true)}>Map</button>}
-            <button className="ghost hide-details" aria-label="Hide details" title="Hide details" onClick={() => (setNoteOpen(false), setImmersive(true))}>
+            <button className="text" aria-label="Hide details" title="Hide details" onClick={() => (setNoteOpen(false), setImmersive(true))}>
               <EyeOff />
-              <span>Hide details</span>
             </button>
+            <button className="text" onClick={end}>End session</button>
           </>
         )}
       </div>
@@ -207,23 +202,18 @@ export function ActiveSessionView({ active, onFinished }: Props) {
 
 function EyeOff() {
   return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z" />
-      <circle cx="12" cy="12" r="2.8" />
-      <path d="M4 4l16 16" />
+    <svg width="26" height="26" viewBox="0 0 13 13" shapeRendering="crispEdges" fill="currentColor" aria-hidden="true">
+      <path d="M4 3h5v1h-5zM2 4h2v1h-2zM9 4h2v1h-2zM1 5h1v1h-1zM11 5h1v1h-1zM0 6h1v1h-1zM12 6h1v1h-1zM1 7h1v1h-1zM11 7h1v1h-1zM2 8h2v1h-2zM9 8h2v1h-2zM4 9h5v1h-5zM5 5h3v3h-3z" />
+      <path d="M1 11h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1z" />
     </svg>
   )
 }
 
-const RING_R = 46
-const RING_C = 2 * Math.PI * RING_R
-
-function ProgressRing({ fraction }: { fraction: number }) {
-  const f = Math.min(1, Math.max(0, fraction))
+function SoundIcon({ on }: { on: boolean }) {
   return (
-    <svg className="ring" viewBox="0 0 100 100" aria-hidden="true">
-      <circle className="ring-track" cx="50" cy="50" r={RING_R} />
-      <circle className="ring-fill" cx="50" cy="50" r={RING_R} strokeDasharray={RING_C} strokeDashoffset={RING_C * (1 - f)} />
+    <svg width="26" height="26" viewBox="0 0 13 13" shapeRendering="crispEdges" fill="currentColor" aria-hidden="true">
+      <path d="M0 4h3v-1h1v-1h1v-1h1v11h-1v-1h-1v-1h-1v-1h-3z" />
+      {on ? <path d="M8 4h1v5h-1zM10 2h1v1h-1zM11 3h1v7h-1zM10 10h1v1h-1z" /> : <path d="M8 4h1v1h1v1h1v-1h1v-1h1v1h-1v1h-1v1h1v1h1v1h-1v-1h-1v-1h-1v1h-1v1h-1v-1h1v-1h1v-1h-1v-1h-1z" />}
     </svg>
   )
 }
@@ -264,7 +254,7 @@ function Recovery({ active, now, onFinish }: { active: ActiveSession; now: numbe
       </label>
       <div className="actions">
         <button onClick={() => apply(onFinish)}>Finish session</button>
-        <button className="primary" onClick={() => apply(resume)}>Keep going</button>
+        <button className="ember" onClick={() => apply(resume)}>Keep going</button>
       </div>
     </dialog>
   )
