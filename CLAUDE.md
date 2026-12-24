@@ -13,3 +13,6 @@ Session-based app with worlds (e.g. Wanderer). React 19 + Zustand + PixiJS 8 + T
 - Shared code reaches worlds only through the registry in `src/worlds.tsx`.
 - `src/wanderer/generate.ts` is seeded and pure; keep it deterministic.
 - macOS: `sed -i ''`.
+
+## Working style
+- After opening a pull request, don't ask whether to watch it. Decide yourself, and only bring it up when there is a real reason to.
