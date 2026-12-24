@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { CompletedSession } from '../session/engine'
 import { distances, tileIndex } from './generate'
 import { newestFirst } from './journal'
-import { MS_PER_TILE, newSave, regionFor } from './save'
-import { canStart, destinationName, moveOn, nextDestinationName, previewJourney, routeFrom, rumour, setDestination, setNext, timeToDestination, travel, weekRecap } from './travel'
+import { MS_PER_TILE, type WandererSave, isSave, newSave, regionFor } from './save'
+import { canStart, destinationName, moveOn, nextDestinationName, previewJourney, routeFrom, rumour, setDestination, setNext, stopIds, timeToDestination, toggleStop, travel, weekRecap } from './travel'
 
 const session = (id: string, steps: number, extraMs = 0): CompletedSession => ({
   id, worldId: 'wanderer', startedAt: 0, endedAt: 0, creditedMs: steps * MS_PER_TILE + extraMs,
@@ -54,6 +54,13 @@ describe('travel', () => {
     const out = travel({ ...save, destination: undefined }, session('a', 5)).save
     expect(out.position).toEqual(save.position)
     expect(out.carryMs).toBe(5 * MS_PER_TILE)
+  })
+
+  it('says when time is left over with nowhere to walk', () => {
+    const { save, away } = setup()
+    expect(travel(save, session('a', away + 90)).events).toContain('1h 30m of walking saved for your next trip.')
+    expect(travel(save, session('b', away, 30_000)).events.some((e) => e.includes('saved'))).toBe(false)
+    expect(travel(save, session('c', 2)).events.some((e) => e.includes('saved'))).toBe(false)
   })
 
   it('never credits the same session twice', () => {
@@ -209,5 +216,48 @@ describe('a queued next stop', () => {
     expect(setNext(save, poi.id)).toBe(save)
     expect(setNext(save, undefined).next).toBeUndefined()
     expect(moveOn({ ...save, explored: '1'.repeat(save.explored.length) }).next).toBeUndefined()
+  })
+})
+
+describe('stops added during a session', () => {
+  const at = (save: ReturnType<typeof newSave>, tiles: number) => travel(save, session('live', tiles)).save
+
+  it('go to the end of the walk, any number of them, and are all walked in order', () => {
+    const { save, poi } = setup()
+    const [b, c, d] = regionFor(save).pois.filter((p) => p.id !== poi.id)
+    const added = [b, c, d].reduce<WandererSave>((s, p) => toggleStop(s, at(s, 1), p.id), save)
+    expect(stopIds(added)).toEqual([poi.id, b.id, c.id, d.id])
+    expect(nextDestinationName(added)).toBe(`${rumour(b.biome)} and 2 more`)
+    const out = travel(added, session('a', 2000)).save
+    expect(out.journal?.map((e) => e.poiId)).toEqual([poi.id, b.id, c.id, d.id])
+    expect(stopIds(out)).toEqual([])
+    expect(isSave(JSON.parse(JSON.stringify(added)))).toBe(true)
+  })
+
+  it('give a traveler who has arrived somewhere to walk on to', () => {
+    const { save, poi, away } = setup()
+    const next = regionFor(save).pois.find((p) => p.id !== poi.id)!
+    const added = toggleStop(save, at(save, away + 1), next.id)
+    expect(previewJourney(added, (away + 1) * MS_PER_TILE)).toMatchObject({ arrived: false, arrivals: 1, destination: { id: next.id }, stepsTaken: 1 })
+  })
+
+  it('can be dropped while queued, but not once reached or being walked to', () => {
+    const { save, poi, away } = setup()
+    const next = regionFor(save).pois.find((p) => p.id !== poi.id)!
+    const added = toggleStop(save, at(save, 1), next.id)
+    expect(stopIds(toggleStop(added, at(added, 1), next.id))).toEqual([poi.id])
+    expect(toggleStop(added, at(added, 1), poi.id)).toBe(added)
+    expect(toggleStop(added, at(added, away + 1), poi.id)).toBe(added)
+    expect(toggleStop(added, at(added, away + 1), next.id)).toBe(added)
+  })
+
+  it('move up as the ones before them are reached or dropped', () => {
+    const { save, poi, away } = setup()
+    const [b, c] = regionFor(save).pois.filter((p) => p.id !== poi.id)
+    const queued = { ...save, next: b.id, later: [c.id] }
+    expect(travel(queued, session('a', away)).save).toMatchObject({ destination: b.id, next: c.id, later: undefined })
+    expect(stopIds(setNext(queued, undefined))).toEqual([poi.id, c.id])
+    expect(stopIds(setDestination(queued, c.id))).toEqual([c.id, b.id])
+    expect(isSave({ ...save, later: 'x' })).toBe(false)
   })
 })

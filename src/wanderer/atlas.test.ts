@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { atlas, regionIndexOf } from './atlas'
+import { atlas } from './atlas'
+import { regionIndexOf } from './journal'
 import { regionFlavour } from './generate'
 import type { JournalEntry } from './journal'
 import { MINI_WORLD, drawMiniMap } from './mapRender'

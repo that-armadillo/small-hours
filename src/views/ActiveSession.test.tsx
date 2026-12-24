@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { STALE_MS, pause, start } from '../session/engine'
+import { STALE_MS, creditedMs, pause, start } from '../session/engine'
 import { useStore } from '../store'
 import { ActiveSessionView } from './ActiveSession'
 
@@ -86,6 +86,43 @@ describe('session heartbeat', () => {
     const old = T0 - STALE_MS - 60_000
     const { getByRole } = mount(old)
     expect(getByRole('timer').textContent).toBe('00:00')
+  })
+})
+
+describe('coming back to a stale session', () => {
+  const MIN = 60_000
+  beforeEach(() => {
+    vi.useFakeTimers({ now: T0 + 46 * MIN })
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true
+    }
+  })
+  afterEach(() => {
+    cleanup()
+    useStore.setState({ active: undefined })
+    vi.useRealTimers()
+  })
+  const credited = () => creditedMs(useStore.getState().active!, Date.now())
+
+  it('counts nothing until the person has chosen', () => {
+    const view = mount(T0 + 6 * MIN)
+    expect((view.getByText('Keep going') as HTMLButtonElement).disabled).toBe(true)
+    expect((view.getByText('Finish session') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it.each([['All 46 min', 46], ['Only the first 6 min', 6]])('counts "%s"', (label, min) => {
+    const view = mount(T0 + 6 * MIN)
+    fireEvent.click(view.getByLabelText(label))
+    fireEvent.click(view.getByText('Keep going'))
+    expect(credited()).toBe(min * MIN)
+  })
+
+  it('counts any other amount, up to the time that passed', () => {
+    const view = mount(T0 + 6 * MIN)
+    fireEvent.click(view.getByLabelText('Other'))
+    fireEvent.change(view.getByLabelText('Minutes to count'), { target: { value: '99' } })
+    fireEvent.click(view.getByText('Keep going'))
+    expect(credited()).toBe(46 * MIN)
   })
 })
 

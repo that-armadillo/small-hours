@@ -165,7 +165,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
         <div className="hud">
           {journey?.destination && (
             <>
-              <p aria-live="polite">{journey.arrived ? `You reached ${name}.` : upperFirst(name)}{journey.next && (journey.arrived ? ` Next: ${journey.next}.` : `, then ${journey.next}`)}</p>
+              <p aria-live="polite">{journey.arrived ? `You reached ${name}.` : upperFirst(name)}{journey.arrived ? (journey.next ? ` Next: ${journey.next}.` : ' Pick another place on the map to walk on.') : journey.next && `, then ${journey.next}`}</p>
               {!journey.arrived && (
                 <>
                   <p className="hud-eta">{toGo}</p>

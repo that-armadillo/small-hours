@@ -3,10 +3,9 @@ import { dateText, duration, useCategoryName } from '../components'
 import { routeHash } from '../route'
 import type { CompletedSession } from '../session/engine'
 import { useStore } from '../store'
-import { newestFirst } from './journal'
+import { newestFirst, regionIndexOf } from './journal'
 import { tale, wayside } from './lore'
 import { ACHIEVEMENTS, KEEPSAKES, collected, statsFor } from './rewards'
-import { regionIndexOf } from './atlas'
 import { type PoiType, regionFlavour } from './generate'
 import { ICON_H, ICON_W, placeIcon } from './placeIcons'
 import { type WandererSave, isSave, regionFor, regionSeed } from './save'
@@ -93,7 +92,7 @@ export function WandererJournal() {
             <ul>
               {ACHIEVEMENTS.map((a) => {
                 const got = earned.includes(a)
-                return <li key={a.id} className={got ? undefined : 'is-locked'}><h3>{got ? a.name : 'Not yet'}</h3><p className="meta">{a.hint}</p></li>
+                return <li key={a.id} className={got ? undefined : 'is-locked'}><h3>{got ? a.name : 'Not yet'}</h3><p className="meta">{a.hint}{!got && a.progress && ` ${a.progress(s).have} of ${a.progress(s).of} so far.`}</p></li>
               })}
             </ul>
           </section>

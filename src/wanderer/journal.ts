@@ -13,6 +13,9 @@ export interface JournalEntry {
   sessionId: string
 }
 
+/** Journal ids carry their region ("r2-poi-3-4"); the first region has no prefix. */
+export const regionIndexOf = (poiId: string) => Number(/^r(\d+)-/.exec(poiId)?.[1] ?? 0)
+
 /** Entries come from localStorage, so check the shape before trusting them. */
 export function isEntry(v: unknown): v is JournalEntry {
   const e = v as JournalEntry

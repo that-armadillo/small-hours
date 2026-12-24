@@ -1,4 +1,5 @@
 import { type Character, type Point, type PoiType, regionFlavour } from './generate'
+import { regionIndexOf } from './journal'
 import { collected, exploredPercent, foundPois } from './rewards'
 import { type WandererSave, regionFor, regionSeed } from './save'
 
@@ -21,9 +22,6 @@ export interface AtlasRegion {
   explored?: string
   position?: Point
 }
-
-/** Journal ids carry their region ("r2-poi-3-4"); the first region has no prefix. */
-export const regionIndexOf = (poiId: string) => Number(/^r(\d+)-/.exec(poiId)?.[1] ?? 0)
 
 const CHARACTER_LINES: Record<Character, string> = {
   Meadows: 'Open meadows of villages, mills and orchards',

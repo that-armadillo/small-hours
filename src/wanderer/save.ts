@@ -12,6 +12,8 @@ export interface WandererSave {
   destination?: string
   /** POI id to walk on to after the destination. Only meaningful with a destination; absent when nothing is queued. */
   next?: string
+  /** POI ids after `next`, in order: stops added on the map during a session. Absent when there are none. */
+  later?: string[]
   /** Credited time not yet spent on a step (remainder, or banked while idle). */
   carryMs?: number
   /** Last session applied, so a session is never credited twice. */
@@ -82,6 +84,7 @@ export function isSave(v: unknown): v is WandererSave {
     !!s && typeof s.seed === 'number' && typeof s.version === 'number' && typeof s.explored === 'string' &&
     s.explored.length === SIZE * SIZE && typeof s.position?.x === 'number' && typeof s.position?.y === 'number' &&
     (s.journal === undefined || (Array.isArray(s.journal) && s.journal.every(isEntry))) &&
+    (s.later === undefined || (Array.isArray(s.later) && s.later.every((id) => typeof id === 'string'))) &&
     (s.palette === undefined || typeof s.palette === 'string') &&
     (s.region === undefined || (Number.isInteger(s.region) && s.region >= 0)) &&
     (s.past === undefined || (Array.isArray(s.past) && s.past.every(isSummary)))
