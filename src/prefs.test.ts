@@ -15,6 +15,11 @@ describe('normalizePrefs', () => {
   })
 })
 
+it('keeps a chosen sky, and follows the real one otherwise', () => {
+  expect(normalizePrefs({ sky: 'fast' }).sky).toBe('fast')
+  expect(normalizePrefs({ sky: 'purple' }).sky).toBe('real')
+})
+
 describe('recap dismissal', () => {
   it('keeps a dismissed week and drops anything else', () => {
     expect(normalizePrefs({ recapDismissed: 1_700_000_000_000 }).recapDismissed).toBe(1_700_000_000_000)

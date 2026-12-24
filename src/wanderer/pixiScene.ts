@@ -1,9 +1,11 @@
 import { Application, CanvasSource, Container, Graphics, GraphicsContext, Sprite, Texture } from 'pixi.js'
 import { Biome, type PoiType, hash, mulberry32 } from './generate'
 import { type Palette, paletteById } from './cosmetics'
+import { mix } from './raster'
 import { FRAMES, PAL } from './sprite'
 import { PX, advance, newGait, stoppingDistance, walkFrame } from './gait'
-import { CAMP_AFTER_MS, DAY_MS, STRIKE_MS, daylight, strikeAt, weatherAt } from './atmosphere'
+import { type Body, type Sky, type SkyMode, moonRow, skyAt } from '../sky'
+import { CAMP_AFTER_MS, STRIKE_MS, strikeAt, weatherAt } from './atmosphere'
 
 // Side-scrolling journey scene. Pure presentation: it is told what to show and never touches saves.
 // shortcut: all art is drawn in code from these specs; swap in pixel-art sprites later in Phase 3.
@@ -20,6 +22,7 @@ export interface SceneState {
   palette?: string
   /** Hold still: no walking, no drifting, no flicker. */
   reduced?: boolean
+  sky: SkyMode
 }
 export interface Scene {
   set(state: SceneState): void
@@ -29,6 +32,9 @@ export interface Scene {
 const H = 300 // design height; everything scales from this
 const W = 1200 // width of one repeating strip
 const GROUND = 250
+const MOON_R = 11
+/** How far down the view the sky reaches its horizon colour: about where the hills begin. */
+const SKYLINE = 0.58
 const FPS = 30
 /** Under reduced motion only slow fades are left to draw. */
 const FPS_REDUCED = 10
@@ -62,14 +68,14 @@ interface Layer {
 
 const BIOMES: Record<number, Layer[]> = {
   [Biome.Grass]: [
-    { kind: 'hills', color: 0x4b4a70, base: 175, amp: 35, speed: 0.08 },
+    { kind: 'hills', color: 0x2a4c57, base: 175, amp: 35, speed: 0.08 },
     { kind: 'hills', color: 0x5d7f4d, base: 208, amp: 22, speed: 0.25 },
     { kind: 'bushes', color: 0x4f7a3f, base: 238, amp: 9, speed: 0.55, count: 10 },
     { kind: 'flat', color: 0x6f9a4f, base: GROUND, amp: 0, speed: 1, count: 40, fleck: 0x8cb565,
       deco: { colors: [0xf3ece0, 0xe8c25a, 0xd9708a], count: 26, stem: 0x3f6b3c } },
   ],
   [Biome.Forest]: [
-    { kind: 'hills', color: 0x3e3d62, base: 175, amp: 30, speed: 0.08 },
+    { kind: 'hills', color: 0x23434d, base: 175, amp: 30, speed: 0.08 },
     { kind: 'trees', color: 0x2b4d2c, base: 215, amp: 40, speed: 0.3, count: 34 },
     { kind: 'trees', color: 0x1f3a22, base: 240, amp: 70, speed: 0.6, count: 12 },
     { kind: 'bushes', color: 0x24472a, base: 246, amp: 8, speed: 0.8, count: 8 },
@@ -77,7 +83,7 @@ const BIOMES: Record<number, Layer[]> = {
       deco: { colors: [0xc9553f, 0xe8dcc0, 0x7a6ac0], count: 16, stem: 0x3f6b3c } },
   ],
   [Biome.Hills]: [
-    { kind: 'peaks', color: 0x4b4a70, base: 175, amp: 80, speed: 0.08, snow: true },
+    { kind: 'peaks', color: 0x2a4c57, base: 175, amp: 80, speed: 0.08, snow: true },
     { kind: 'peaks', color: 0x6f6458, base: 212, amp: 55, speed: 0.25, snow: true },
     { kind: 'rocks', color: 0x6a6258, base: 244, amp: 11, speed: 0.7, count: 9, fleck: 0x8a8070 },
     { kind: 'flat', color: 0x8a7d6b, base: GROUND, amp: 0, speed: 1, count: 40, fleck: 0xa89a85,
@@ -86,46 +92,24 @@ const BIOMES: Record<number, Layer[]> = {
 }
 
 type SkyStops = [number, number, number, number]
-const SKY_NIGHT: SkyStops = [0x0d0e20, 0x181b38, 0x26264a, 0x353158]
-const SKY_DAWN: SkyStops = [0x24264d, 0x5c3d68, 0xb8667a, 0xf2b578]
-const SKY_DAY: SkyStops = [0x4679b8, 0x6ba0d4, 0x9ec4e2, 0xdce2d6]
-const SKY_DUSK: SkyStops = [0x1b1a2e, 0x3a2f55, 0x7a4f6e, 0xc98a6b]
+const SKY_NIGHT: SkyStops = [0x071a26, 0x0a2431, 0x164048, 0x245451]
+const SKY_DAWN: SkyStops = [0x103039, 0x194249, 0x626f62, 0xa08865]
+const SKY_DAY: SkyStops = [0x194c59, 0x215b66, 0x447f7e, 0x6c9b90]
+const SKY_DUSK: SkyStops = [0x0d3547, 0x1c4f60, 0x7d6a5e, 0xd6925a]
 
-const mix = (a: number, b: number, t: number) => {
-  const ch = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t)
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0)
+export function skyStops({ light, glow, rising }: Sky): SkyStops {
+  const twilight = rising ? SKY_DAWN : SKY_DUSK
+  return SKY_NIGHT.map((night, i) => mix(mix(night, SKY_DAY[i], light), twilight[i], glow)) as SkyStops
 }
 
-export function skyStopsAt(now: number): SkyStops {
-  const phase = (((now % DAY_MS) + DAY_MS) % DAY_MS) / DAY_MS
-  const light = daylight(now)
-  const twilight = 1 - Math.abs(2 * light - 1)
-  const twilightPalette = phase < 0.5 ? SKY_DAWN : SKY_DUSK
-  return [0, 1, 2, 3].map((i) => {
-    const base = mix(SKY_NIGHT[i], SKY_DAY[i], light)
-    return mix(base, twilightPalette[i], twilight)
-  }) as SkyStops
-}
-
-const skyAt = (stops: SkyStops, t: number) => {
+const gradientAt = (stops: SkyStops, t: number) => {
   const f = t * (stops.length - 1)
   const i = Math.min(stops.length - 2, Math.floor(f))
   return mix(stops[i], stops[i + 1], f - i)
 }
 
-export function celestialArc(now: number, viewW: number) {
-  const phase = (((now % DAY_MS) + DAY_MS) % DAY_MS) / DAY_MS
-  const sunAngle = (phase - 0.25) * Math.PI * 2
-  const moonAngle = sunAngle + Math.PI
-  return {
-    sunX: viewW * (0.5 - 0.36 * Math.cos(sunAngle)),
-    sunY: GROUND - 40 - 170 * Math.sin(sunAngle),
-    sunVis: Math.max(0, Math.sin(sunAngle)),
-    moonX: viewW * (0.5 - 0.36 * Math.cos(moonAngle)),
-    moonY: GROUND - 40 - 170 * Math.sin(moonAngle),
-    moonVis: Math.max(0, Math.sin(moonAngle)),
-  }
-}
+/** Where the sun or moon hangs over the hills. */
+const inView = ({ x, up }: Body, viewW: number) => ({ x: viewW * x, y: GROUND - 40 - 170 * up })
 
 /** One seamless strip: every wave completes whole cycles in W, so copies tile without a seam. */
 function drawStrip(g: GraphicsContext, l: Layer, seed: number) {
@@ -282,9 +266,9 @@ function buildTent() {
 }
 
 // Landmarks are drawn standing on y = 0, centred on x = 0. Each is a handful of rects.
-const STONE = 0x6f6a7a
-const DARK = 0x2a2438
-const LIT = 0xf2b880
+const STONE = 0x6f7672
+const DARK = 0x1c2a2e
+const LIT = 0xffc766
 interface LandmarkView {
   type: PoiType
   g: Container
@@ -469,7 +453,7 @@ function buildLandmark(type: PoiType): Omit<LandmarkView, 'type'> {
     case 'shepherd-hut':
       r(-14, -20, 28, 16, 0xe8dcc0); g.poly([-17, -20, 0, -30, 17, -20]).fill(0x5a5a6a); r(-3, -14, 6, 10, DARK)
       for (const x of [-12, 10]) r(x, -4, 3, 4, 0x3a2418) // wheels
-      for (const x of [22, 32]) { r(x, -8, 8, 5, 0xf3ece0); r(x + 6, -9, 3, 3, 0x2a2438) }
+      for (const x of [22, 32]) { r(x, -8, 8, 5, 0xf3ece0); r(x + 6, -9, 3, 3, DARK) }
       break
   }
   return { g: c }
@@ -516,17 +500,16 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
   skyCanvas.height = 128
   const skyCtx = skyCanvas.getContext('2d')
   const skyTexture = new Texture({ source: new CanvasSource({ resource: skyCanvas, scaleMode: 'linear' }) })
-  const sky = new Sprite(skyTexture)
+  const skySprite = new Sprite(skyTexture)
   const drawSky = (stops: SkyStops) => {
     if (!skyCtx) return
     for (let y = 0; y < skyCanvas.height; y++) {
-      skyCtx.fillStyle = `#${skyAt(stops, (y / skyCanvas.height) * 0.85).toString(16).padStart(6, '0')}`
+      skyCtx.fillStyle = `#${gradientAt(stops, Math.min(1, y / skyCanvas.height / SKYLINE)).toString(16).padStart(6, '0')}`
       skyCtx.fillRect(0, y, 1, 1)
     }
     skyTexture.source.update()
   }
-  drawSky(skyStopsAt(Date.now()))
-  root.addChild(sky)
+  root.addChild(skySprite)
 
   // Each biome's landscape is drawn the first time the traveler sees it.
   const land = new Container()
@@ -549,12 +532,17 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
   sun.circle(0, 0, 28).fill({ color: 0xffffff, alpha: 0.08 })
     .circle(0, 0, 18).fill({ color: 0xffffff, alpha: 0.18 })
     .circle(0, 0, 10).fill({ color: 0xffffff, alpha: 0.95 })
-  const p1x = 9.675, p1y = 5.234, p2x = -2.315, p2y = -10.754
-  const a1 = Math.atan2(p1y, p1x), a2 = Math.atan2(p2y, p2x)
-  const b1 = Math.atan2(p1y + 3, p1x - 4), b2 = Math.atan2(p2y + 3, p2x - 4)
-  const moon = new Graphics().arc(0, 0, 11, a1, a2, false).arc(4, -3, 10, b2, b1, true).closePath().fill(0xf3ece0)
+  const moon = new Graphics()
+  const drawMoon = (now: Sky) => {
+    moon.clear()
+    for (let y = -MOON_R; y < MOON_R; y += PX) {
+      const [from, to] = moonRow(y + PX / 2, MOON_R, now).map((v) => Math.round(v / PX) * PX)
+      if (to > from) moon.rect(from, y, to - from, PX)
+    }
+    moon.fill(0xf0e8c8)
+  }
   const moonHalo = new Graphics()
-  for (const r of [34, 25, 17]) moonHalo.circle(0, 0, r).fill({ color: 0xcfd6ff, alpha: 0.035 })
+  for (const r of [34, 25, 17]) moonHalo.circle(0, 0, r).fill({ color: 0xd9e6d8, alpha: 0.035 })
   moonHalo.blendMode = 'add'
 
   const clouds = new Graphics()
@@ -598,14 +586,17 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
   tent.alpha = 0
   const traveler = buildTraveler()
   traveler.c.y = GROUND + 4
-  const shadow = block(24, 2, 0x0a1030, 0.28)
+  const shadow = block(24, 2, 0x06202c, 0.34)
   shadow.y = GROUND + 3
   const leaves = new Container()
   const fireflies = new Container()
   fireflies.blendMode = 'add'
   root.addChild(landmarkLayer, tent, shadow, traveler.c, leaves, fireflies)
 
-  const overlay = block(1, H, 0xffffff)
+  const overlay = block(1, H, 0x06202c)
+  // Dawn and dusk light, multiplied so it warms what it falls on instead of lying over it like a film.
+  const warmth = block(1, H, 0xffffff)
+  warmth.blendMode = 'multiply'
   const glow = new Graphics()
   for (const r of [46, 34, 22, 12]) glow.circle(0, 0, r).fill({ color: 0xffa040, alpha: 0.3 }) // stacked rings fake a soft falloff
   glow.blendMode = 'add'
@@ -662,9 +653,9 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
     })
     return { wings, x: rnd(), y: 36 + rnd() * 72, speed: 0.022 + rnd() * 0.012, phase: rnd() * Math.PI * 2 }
   })
-  root.addChild(overlay, glow, flame, rain, snow, flash)
+  root.addChild(warmth, overlay, glow, flame, rain, snow, flash)
 
-  let state: SceneState = { biome: Biome.Grass, mode: 'stroll', arrived: false }
+  let state: SceneState = { biome: Biome.Grass, mode: 'stroll', arrived: false, sky: 'real' }
   let first = true // the opening frame shows the scene as it is, without easing into it
   const gait = newGait()
   /** 0 standing, 1 sitting; in between the traveler is getting down or up. */
@@ -674,8 +665,11 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
   let t = 0
   let animT = 0
   let drift = 0
-  let lastSkyLight = -1
-  let lastSkyPhase = -1
+  let sky = skyAt(Date.now(), state.sky)
+  /** When `sky` was worked out, and what the gradient and the moon were last drawn for. */
+  let skyTime = 0
+  let drawnSky = ''
+  let drawnMoon = ''
   /** Seconds into the arrival cheer; it waits for the traveler to stand still. */
   let cheering = Infinity
   let wasArrived = false
@@ -700,8 +694,8 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
   const layout = () => {
     const s = app.screen.height / H
     viewW = app.screen.width / s
-    sky.setSize(viewW, H)
-    overlay.width = flash.width = viewW
+    skySprite.setSize(viewW, H)
+    overlay.width = warmth.width = flash.width = viewW
     root.scale.set(s)
     traveler.c.x = viewW < 220 ? Math.max(28, viewW * 0.25) : Math.max(60, viewW * 0.4)
     shadow.x = traveler.c.x - 12
@@ -788,15 +782,22 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
 
     // Atmosphere: slow wall-clock sky, eased so weather and light never pop.
     const now = Date.now()
-    const phase = (((now % DAY_MS) + DAY_MS) % DAY_MS) / DAY_MS
-    const light = daylight(now)
-    const dark = 1 - light
-    const twilight = 1 - Math.abs(2 * light - 1)
-    if (Math.abs(light - lastSkyLight) > 0.004 || Math.abs(phase - lastSkyPhase) > 0.002) {
-      drawSky(skyStopsAt(now))
-      lastSkyLight = light
-      lastSkyPhase = phase
+    if (Math.abs(now - skyTime) >= 1000) {
+      sky = skyAt(now, state.sky)
+      skyTime = now
+      const stops = skyStops(sky)
+      if (stops.join() !== drawnSky) {
+        drawSky(stops)
+        drawnSky = stops.join()
+      }
+      const face = `${Math.round(sky.lit * 40)}${sky.litRight}`
+      if (face !== drawnMoon) {
+        drawMoon(sky)
+        drawnMoon = face
+      }
     }
+    const { light } = sky
+    const dark = 1 - light
     const weather = weatherAt(now, state.biome)
     const ease2 = first ? 1 : Math.min(1, dt * 0.3)
     cloud += ((weather === 'clear' ? 0.15 : weather === 'mist' ? 0.4 : 1) - cloud) * ease2
@@ -812,22 +813,21 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
     for (const l of landmarks) {
       if (l.g.visible) l.update?.(animT, dark, !!state.reduced)
     }
-    const arc = celestialArc(now, viewW)
     const night = Math.max(0, dark - 0.3) / 0.7
-    fade(stars, night * (1 - cloud * 0.85))
-    sun.x = arc.sunX
-    sun.y = arc.sunY
-    fade(sun, Math.min(1, arc.sunVis * 1.4) * (1 - cloud * 0.75) * (1 - rainAmt * 0.5))
-    sun.tint = mix(0xff9e5c, 0xfff4d4, Math.min(1, arc.sunVis * 1.3))
-    moon.position.set(arc.moonX, arc.moonY)
+    fade(stars, sky.stars * (1 - cloud * 0.85) * (1 - sky.moonlight * 0.4))
+    sun.position.copyFrom(inView(sky.sun, viewW))
+    fade(sun, Math.min(1, Math.max(0, sky.sun.up) * 1.4) * (1 - cloud * 0.75) * (1 - rainAmt * 0.5))
+    sun.tint = mix(0xffa860, 0xfff0c8, Math.min(1, Math.max(0, sky.sun.up) * 1.3))
+    moon.position.copyFrom(inView(sky.moon, viewW))
     moonHalo.position.copyFrom(moon.position)
-    fade(moon, night * Math.min(1, arc.moonVis * 1.4) * (1 - cloud * 0.85))
-    fade(moonHalo, moon.alpha)
+    fade(moon, night * Math.min(1, Math.max(0, sky.moon.up) * 1.4) * (1 - cloud * 0.85))
+    fade(moonHalo, moon.alpha * sky.lit)
     fade(clouds, cloud * 0.55)
     clouds.x = -((offset * 0.04 + drift * 3) % W)
     fade(mist, mistAmt * 0.35)
-    overlay.tint = mix(phase < 0.5 ? 0xffb078 : 0xff8a50, 0x0a1030, dark)
-    fade(overlay, 0.42 * dark + 0.08 * twilight + 0.08 * cloud + 0.1 * rainAmt + 0.1 * stormAmt)
+    warmth.tint = mix(0xffffff, sky.rising ? 0xe6cdb0 : 0xeab08a, sky.glow)
+    warmth.visible = sky.glow > 0
+    fade(overlay, (0.42 - 0.14 * sky.moonlight) * dark ** 2 + 0.08 * cloud + 0.1 * rainAmt + 0.1 * stormAmt)
     // Ambient biome particles: fireflies at night in Grass/Forest, falling leaves in Forest, distant birds in clear daylight.
     const fireflyTarget = want === Biome.Grass || want === Biome.Forest ? night * (1 - rainAmt) * (1 - snowAmt) : 0
     const leafTarget = want === Biome.Forest ? 1 - snowAmt : 0
@@ -905,6 +905,7 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
   return {
     set: (s) => {
       if (s.palette !== state.palette) traveler.paint(paletteById(s.palette))
+      if (s.sky !== state.sky) skyTime = 0 // show the other sky at once
       state = s
       app.ticker.maxFPS = s.reduced ? FPS_REDUCED : FPS
     },

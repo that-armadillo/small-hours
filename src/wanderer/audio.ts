@@ -1,4 +1,5 @@
-import { type Weather, STRIKE_MS, daylight, strikeAt, weatherAt } from './atmosphere'
+import { type SkyMode, skyAt } from '../sky'
+import { type Weather, STRIKE_MS, strikeAt, weatherAt } from './atmosphere'
 import { Biome } from './generate'
 import type { Volume } from '../prefs'
 import type { Mode } from './pixiScene'
@@ -12,6 +13,7 @@ export interface SoundState {
   volume: Volume
   biome: Biome
   mode: Mode
+  sky: SkyMode
   /** Open water close by: adds a creek. */
   nearWater?: boolean
   /** Traveler has settled into camp after resting 60 s: fades in campfire crackle. */
@@ -400,7 +402,7 @@ export function createSoundscape(): Soundscape {
     if (!rig || rig.c.state !== 'running' || !state || !audible(state)) return
     const now = Date.now()
     const weather = weatherAt(now, state.biome)
-    const mix = mixFor(state.biome, !!state.nearWater, weather, daylight(now), !!state.camping)
+    const mix = mixFor(state.biome, !!state.nearWater, weather, skyAt(now, state.sky).light, !!state.camping)
     if (Math.random() < mix.birds) chirp(state.biome === Biome.Hills)
     if (mix.fire > 0) {
       const pops = 1 + Math.floor(Math.random() * 3)
@@ -419,7 +421,7 @@ export function createSoundscape(): Soundscape {
     const { c, master, amb, stepBus, lowpass, swell, depth, rainGain, creekGain, cricketGain, fireGain } = rig
     const t = c.currentTime
     const now = Date.now()
-    const mix = mixFor(state.biome, !!state.nearWater, weatherAt(now, state.biome), daylight(now), !!state.camping)
+    const mix = mixFor(state.biome, !!state.nearWater, weatherAt(now, state.biome), skyAt(now, state.sky).light, !!state.camping)
     master.gain.setTargetAtTime(state.volume.master, t, 0.6)
     amb.gain.setTargetAtTime(state.volume.ambience, t, 0.3)
     stepBus.gain.setTargetAtTime(state.volume.footsteps, t, 0.3)

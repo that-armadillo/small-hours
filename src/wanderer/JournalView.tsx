@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { dateText, duration, useCategoryName } from '../components'
 import { routeHash } from '../route'
 import type { CompletedSession } from '../session/engine'
@@ -6,7 +7,8 @@ import { newestFirst } from './journal'
 import { tale, wayside } from './lore'
 import { ACHIEVEMENTS, KEEPSAKES, collected, statsFor } from './rewards'
 import { regionIndexOf } from './atlas'
-import { regionFlavour } from './generate'
+import { type PoiType, regionFlavour } from './generate'
+import { ICON_H, ICON_W, placeIcon } from './placeIcons'
 import { type WandererSave, isSave, regionFor, regionSeed } from './save'
 
 const WORLD_ID = 'wanderer'
@@ -16,66 +18,86 @@ const characterOf = (save: WandererSave, poiId: string) => regionFlavour(regionS
 
 /** What the person was doing on the session that got there. Read from history, so later edits show and a removed session says nothing. */
 export const whileDoing = (session: CompletedSession | undefined, categoryName: (id?: string) => string) =>
-  [session?.categoryId && categoryName(session.categoryId), session?.description].filter(Boolean).join(' · ')
+  [session?.categoryId && categoryName(session.categoryId), session?.description].filter(Boolean).join(', ')
 
+function PlaceIcon({ type }: { type: PoiType }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const { data, w, h } = placeIcon(type)
+    ref.current?.getContext('2d')?.putImageData(new ImageData(data, w, h), 0, 0)
+  }, [type])
+  return <canvas ref={ref} className="place-icon" width={ICON_W} height={ICON_H} aria-hidden="true" />
+}
+
+const TABS = [['places', 'Places'], ['keepsakes', 'Keepsakes'], ['achievements', 'Achievements']] as const
+
+/** What the traveler has found. All at once on a computer; a part at a time on a phone, where `tab` picks which. */
 export function WandererJournal() {
   const raw = useStore((s) => s.worldSaves[WORLD_ID])
   const sessions = useStore((s) => s.sessions)
   const categoryName = useCategoryName()
-  if (raw !== undefined && !isSave(raw)) return <p className="muted">This world's save couldn't be read.</p>
-  const entries = newestFirst(isSave(raw) ? raw.journal : undefined)
-  if (!isSave(raw)) return <p className="muted">Nothing written yet. Each place you reach will be noted here.</p>
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>('places')
+  if (!isSave(raw)) {
+    return (
+      <>
+        <h1>Journal</h1>
+        <p className="prose">{raw === undefined ? 'Nothing written yet. Each place you reach is noted here.' : "This world's save couldn't be read."}</p>
+      </>
+    )
+  }
+  const entries = newestFirst(raw.journal)
   const s = statsFor(raw)
   const have = collected(raw.journal)
-  const earned = ACHIEVEMENTS.filter((a) => a.earned(s)).length
+  const earned = ACHIEVEMENTS.filter((a) => a.earned(s))
   return (
     <>
-      <p className="muted">
-        {regionFor(raw).name} · {s.exploredPct}% of the map uncovered · {s.found} of {s.places} places spotted here · {s.reached} reached in all
+      <h1>Journal</h1>
+      <p className="prose">
+        {regionFor(raw).name}, {s.exploredPct}% explored. {s.found} of its {s.places} places spotted.{' '}
+        <a href={routeHash({ view: 'atlas', worldId: WORLD_ID })}>{raw.past?.length ? `All ${raw.past.length + 1} regions` : 'Region atlas'}</a>
       </p>
-      <a className="text-link" href={routeHash({ view: 'atlas', worldId: WORLD_ID })}>
-        {raw.past?.length ? `Region atlas · ${raw.past.length + 1} regions` : 'Region atlas'} <span aria-hidden="true">→</span>
-      </a>
-      <div className="journal-sections">
-        <details name="journal">
-          <summary>Places <span className="muted">{s.reached}</span></summary>
-          {!entries.length && <p className="muted">Nothing written yet. Each place you reach will be noted here.</p>}
-          <ul className="sessions">
+      <div className="tabs" role="group" aria-label="Part of the journal">
+        {TABS.map(([id, name]) => <button key={id} className="text" aria-pressed={tab === id} onClick={() => setTab(id)}>{name}</button>)}
+      </div>
+      <div className="journal" data-tab={tab}>
+        <section className="places">
+          <h2>{s.reached} {s.reached === 1 ? 'place' : 'places'} reached</h2>
+          {!entries.length && <p className="prose">Nothing written yet. Each place you reach is noted here.</p>}
+          <ul>
             {entries.map((e) => {
               const happening = wayside(e.sessionId, e.poiId)
               const during = whileDoing(sessions.find((x) => x.id === e.sessionId), categoryName)
               return (
-              <li key={e.poiId}>
-                <span>
-                  <strong>{e.name}</strong>
-                  <span className="muted small tale">{tale(e.type, e.poiId, characterOf(raw, e.poiId))}</span>
-                  {during && <span className="small tale">Meanwhile: {during}</span>}
-                  {happening && <span className="small wayside">On the way: {happening}</span>}
-                </span>
-                <span className="muted">
-                  {dateText(e.at, { month: 'short', day: 'numeric' })} · {duration(e.creditedMs)}
-                </span>
-              </li>
+                <li key={e.poiId}>
+                  <PlaceIcon type={e.type} />
+                  <div>
+                    <h3>{e.name}</h3>
+                    <p className="prose">{tale(e.type, e.poiId, characterOf(raw, e.poiId))}{happening && ` On the way: ${happening}`}</p>
+                    <p className="meta">{[dateText(e.at, { month: 'short', day: 'numeric' }), duration(e.creditedMs), during].filter(Boolean).join(', ')}</p>
+                  </div>
+                </li>
               )
             })}
           </ul>
-        </details>
-        <details name="journal">
-          <summary>Keepsakes <span className="muted">{s.keepsakes}/{s.keepsakeKinds}</span></summary>
-          <ul className="sessions">
-            {have.map((t) => <li key={t}><span>{KEEPSAKES[t]}</span><span className="muted">{t.replaceAll('-', ' ')}</span></li>)}
-            {!have.length && <li className="muted">Each kind of place gives one keepsake the first time you reach it.</li>}
-          </ul>
-        </details>
-        <details name="journal">
-          <summary>Achievements <span className="muted">{earned}/{ACHIEVEMENTS.length}</span></summary>
-          <ul className="sessions achievements">
-            {ACHIEVEMENTS.map((a) => {
-              const got = a.earned(s)
-              return <li key={a.id} className={got ? undefined : 'muted'}><span>{got ? a.name : '???'}</span><span className="muted">{a.hint}</span></li>
-            })}
-          </ul>
-        </details>
+        </section>
+        <div>
+          <section className="keepsakes">
+            <h2>Keepsakes, {s.keepsakes} of {s.keepsakeKinds}</h2>
+            {!have.length && <p className="prose">Each kind of place gives one keepsake the first time you reach it.</p>}
+            <ul>
+              {have.map((t) => <li key={t}>{KEEPSAKES[t]}</li>)}
+            </ul>
+          </section>
+          <section className="achievements">
+            <h2>Achievements, {earned.length} of {ACHIEVEMENTS.length}</h2>
+            <ul>
+              {ACHIEVEMENTS.map((a) => {
+                const got = earned.includes(a)
+                return <li key={a.id} className={got ? undefined : 'is-locked'}><h3>{got ? a.name : 'Not yet'}</h3><p className="meta">{a.hint}</p></li>
+              })}
+            </ul>
+          </section>
+        </div>
       </div>
     </>
   )

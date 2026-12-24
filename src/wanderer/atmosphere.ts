@@ -1,8 +1,7 @@
 import { Biome, mulberry32 } from './generate'
 
-// Simulated sky, kept separate from credited travel time: it follows the wall clock, so it never
-// pauses, rewards or punishes anything, and a reload doesn't jump the time of day.
-export const DAY_MS = 20 * 60_000
+// Weather, kept separate from credited travel time: it follows the wall clock, so it never
+// pauses, rewards or punishes anything, and a reload doesn't change it. The light is in ../sky.ts.
 export const WEATHER_MS = 7 * 60_000
 export const CAMP_AFTER_MS = 60_000
 
@@ -36,10 +35,4 @@ export const strikeAt = (now: number): number | undefined => {
   const slot = Math.floor(now / STRIKE_MS)
   const rnd = mulberry32(slot * 31 + 7)
   return rnd() < 0.7 ? slot * STRIKE_MS + rnd() * STRIKE_MS : undefined
-}
-
-/** 0 = night, 1 = day, easing through dawn and dusk. The cycle starts at midnight. */
-export const daylight = (now: number) => {
-  const p = (now % DAY_MS) / DAY_MS
-  return Math.min(1, Math.max(0, 0.5 - 0.8 * Math.cos(p * Math.PI * 2)))
 }

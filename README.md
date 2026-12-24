@@ -13,8 +13,8 @@ Little moments, extraordinary worlds. Small Hours is a calm, session-based focus
 
 - Flexible or open-ended timer with pause, and recovery if a tab was closed or a device slept mid-session
 - Session history and statistics by category
-- Day and night, weather, and optional soft sound
-- Everything is stored in your browser. Export or import a save from Settings > Data
+- A sky that follows your real sunrise, sunset and moon, with weather and optional soft sound
+- Everything is stored in your browser. Export or import a save from Settings > Your progress
 
 ## Develop
 

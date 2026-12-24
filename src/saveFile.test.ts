@@ -7,7 +7,7 @@ const data = {
   categories: [{ id: 'focus', name: 'Focus' }],
   sessions: [{ id: 's1', worldId: 'wanderer', startedAt: 1, endedAt: 2, creditedMs: 60_000 }],
   worldSaves: { wanderer: { seed: 1, anything: 'opaque' } },
-  prefs: { motion: 'reduce' as const, categoryId: 'focus', duration: 25 as const, volume: { master: 0.5, ambience: 0.3, footsteps: 0 }, arrivalAlert: true },
+  prefs: { motion: 'reduce' as const, categoryId: 'focus', duration: 25 as const, volume: { master: 0.5, ambience: 0.3, footsteps: 0 }, arrivalAlert: true, sky: 'fast' as const },
 }
 
 describe('save file', () => {

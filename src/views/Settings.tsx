@@ -1,7 +1,8 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { backupDue, unsavedSessions } from '../backup'
 import { AddCategory, dateText } from '../components'
 import { askToNotify, notifyPermission } from '../notify'
-import { PRESETS } from '../prefs'
+import { type DurationPref, PRESETS } from '../prefs'
 import { downloadSave } from '../downloadSave'
 import { parseSave, type SaveData } from '../saveFile'
 import { storagePersisted } from '../storageHealth'
@@ -59,144 +60,152 @@ export function Settings() {
     showLine ? (drag.slot === i ? 'drop-before' : drag.slot === categories.length && i === categories.length - 1 ? 'drop-after' : '') : ''
 
   return (
-    <div className="settings-cards">
-      <section className="card wide">
-        <div className="section-head">
-          <h2 className="eyebrow">Activity categories</h2>
-          <button className="text" aria-pressed={editing} onClick={() => setEditing(!editing)}>
-            {editing ? 'Done' : 'Edit'}
-          </button>
-        </div>
-        <p className="muted small">Every category counts equally. Rename, reorder or archive them to fit your life.</p>
-        {!editing && (
-          <ul className="chips">
-            {categories.map((c) => <li key={c.id} className="chip">{c.name}</li>)}
-          </ul>
-        )}
-        {editing && (
-          <>
-            <ul className={`category-list ${drag ? 'is-sorting' : ''}`} ref={listRef}>
-              {categories.map((c, i) => (
-                <li key={c.id} className={`${drag?.id === c.id ? 'is-dragging' : ''} ${lineClass(i)}`}>
-                  <button
-                    className="grip"
-                    aria-label={`Reorder ${c.name}. Drag, or use the arrow keys.`}
-                    onPointerDown={(e) => {
-                      e.preventDefault()
-                      setDrag({ id: c.id, from: i, slot: i })
-                    }}
-                    onKeyDown={(e) => {
-                      const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
-                      if (!delta) return
-                      e.preventDefault()
-                      moveCategory(c.id, Math.min(categories.length - 1, i + delta)) // never past the active ones
-                    }}
-                  >
-                    <svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true">
-                      {[3, 9].flatMap((x) => [3, 9, 15].map((y) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.6" fill="currentColor" />))}
-                    </svg>
-                  </button>
-                  <input
-                    key={c.name}
-                    aria-label={`Rename ${c.name}`}
-                    defaultValue={c.name}
-                    onBlur={(e) => {
-                      const name = e.target.value.trim()
-                      if (name) renameCategory(c.id, name)
-                      else e.target.value = c.name
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') e.currentTarget.blur()
-                      if (e.key === 'Escape') {
-                        e.currentTarget.value = c.name
-                        e.currentTarget.blur()
-                      }
-                    }}
-                  />
-                  <button className="text quiet" aria-label={`Archive ${c.name}`} disabled={categories.length <= 1} onClick={() => setArchived(c.id, true)}>
-                    Archive
-                  </button>
-                </li>
-              ))}
+    <>
+      <h1>Settings</h1>
+      <div className="settings">
+        <section>
+          <h2>Sound</h2>
+          <Level label="Volume" value={volume.master} onChange={(master) => setVolume({ master })} offText="Off" />
+          <Level label="Ambience" value={volume.ambience} onChange={(ambience) => setVolume({ ambience })} disabled={!volume.master} />
+          <Level label="Footsteps" value={volume.footsteps} onChange={(footsteps) => setVolume({ footsteps })} disabled={!volume.master} />
+          <ArrivalAlert />
+        </section>
+
+        <section>
+          <h2>When I start a session</h2>
+          <Choice
+            label="Activity"
+            value={prefs.categoryId ?? ''}
+            options={[['', 'None'], ...categories.map((c) => [c.id, c.name] as const)]}
+            onChange={(id) => setPrefs({ categoryId: id || undefined })}
+          />
+          <Choice
+            label="Length"
+            value={String(prefs.duration)}
+            options={[['goal', 'Until I arrive'], ['open', 'Open-ended'], ...PRESETS.map((d) => [String(d), `${d} min`] as const)]}
+            onChange={(v) => setPrefs({ duration: v === 'goal' || v === 'open' ? v : (Number(v) as DurationPref) })}
+          />
+          <p className="meta">Picked for you on the start page. You can still change them each time.</p>
+        </section>
+
+        <section>
+          <h2>Sky and motion</h2>
+          <Choice
+            label="Sky"
+            value={prefs.sky}
+            options={[['real', 'Real time'], ['fast', 'Always changing']]}
+            onChange={(sky) => setPrefs({ sky })}
+          />
+          <p className="meta">
+            {prefs.sky === 'real'
+              ? 'The sun and moon rise and set as they do where you are, going by your time zone. Nothing is looked up or sent.'
+              : 'A whole day and night go by every 20 minutes.'}
+          </p>
+          <Choice
+            label="Reduce motion"
+            value={prefs.motion}
+            options={[['system', 'Same as device'], ['reduce', 'On'], ['full', 'Off']]}
+            onChange={(motion) => setPrefs({ motion })}
+          />
+        </section>
+
+        <section>
+          <div className="section-head">
+            <h2>My activities</h2>
+            <button className="text is-lit" aria-pressed={editing} onClick={() => setEditing(!editing)}>
+              {editing ? 'Done' : 'Edit'}
+            </button>
+          </div>
+          {!editing && (
+            <ul className="chips">
+              {categories.map((c) => <li key={c.id} className="chip">{c.name}</li>)}
             </ul>
-            <AddCategory />
-            {archived.length > 0 && (
-              <div className="archived">
-                <h3 className="status-label">Archived</h3>
-                <p className="muted small">Hidden when you start a session. Past sessions keep their names.</p>
-                <ul className="chips">
-                  {archived.map((c) => (
-                    <li key={c.id} className="chip archived-chip">
-                      {c.name}
-                      <button className="text" aria-label={`Restore ${c.name}`} onClick={() => setArchived(c.id, false)}>Restore</button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </>
-        )}
-      </section>
+          )}
+          {editing && (
+            <>
+              <ul className={`category-list ${drag ? 'is-sorting' : ''}`} ref={listRef}>
+                {categories.map((c, i) => (
+                  <li key={c.id} className={`${drag?.id === c.id ? 'is-dragging' : ''} ${lineClass(i)}`}>
+                    <button
+                      className="grip"
+                      aria-label={`Reorder ${c.name}. Drag, or use the arrow keys.`}
+                      onPointerDown={(e) => {
+                        e.preventDefault()
+                        setDrag({ id: c.id, from: i, slot: i })
+                      }}
+                      onKeyDown={(e) => {
+                        const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
+                        if (!delta) return
+                        e.preventDefault()
+                        moveCategory(c.id, Math.min(categories.length - 1, i + delta)) // never past the active ones
+                      }}
+                    >
+                      <svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true">
+                        {[3, 9].flatMap((x) => [3, 9, 15].map((y) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.6" fill="currentColor" />))}
+                      </svg>
+                    </button>
+                    <input
+                      key={c.name}
+                      aria-label={`Rename ${c.name}`}
+                      defaultValue={c.name}
+                      onBlur={(e) => {
+                        const name = e.target.value.trim()
+                        if (name) renameCategory(c.id, name)
+                        else e.target.value = c.name
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') e.currentTarget.blur()
+                        if (e.key === 'Escape') {
+                          e.currentTarget.value = c.name
+                          e.currentTarget.blur()
+                        }
+                      }}
+                    />
+                    <button className="text" aria-label={`Archive ${c.name}`} disabled={categories.length <= 1} onClick={() => setArchived(c.id, true)}>
+                      Archive
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <AddCategory />
+              {archived.length > 0 && (
+                <div className="archived">
+                  <h3>Archived</h3>
+                  <p className="meta">Hidden when you start a session. Past sessions keep their names.</p>
+                  <ul>
+                    {archived.map((c) => (
+                      <li key={c.id}>
+                        {c.name}
+                        <button className="text is-lit" aria-label={`Restore ${c.name}`} onClick={() => setArchived(c.id, false)}>Restore</button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </>
+          )}
+        </section>
 
-      <section className="card wide">
-        <h2 className="eyebrow">Starting a session</h2>
-        <fieldset>
-          <legend>Activity</legend>
-          <div className="chips">
-            {[{ id: undefined, name: 'None' }, ...categories].map((c) => (
-              <label key={c.id ?? 'none'} className="chip">
-                <input type="radio" name="pref-category" checked={prefs.categoryId === c.id} onChange={() => setPrefs({ categoryId: c.id })} />
-                {c.name}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset>
-          <legend>Duration</legend>
-          <div className="chips">
-            {(['goal', 'open', ...PRESETS] as const).map((d) => (
-              <label key={d} className="chip">
-                <input type="radio" name="pref-duration" checked={prefs.duration === d} onChange={() => setPrefs({ duration: d })} />
-                {d === 'goal' ? 'Until I arrive' : d === 'open' ? 'Open-ended' : `${d} min`}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <p className="muted small">What the Start screen preselects. You can still change it each time. "Until I arrive" falls back to open-ended when no destination is chosen.</p>
-      </section>
+        <section>
+          <h2>Your progress</h2>
+          <SaveFile />
+          <button className="text danger" onClick={() => setConfirming(true)}>Reset all progress</button>
+          {confirming && <ResetDialog onClose={() => setConfirming(false)} />}
+        </section>
+      </div>
+    </>
+  )
+}
 
-      <section className="card">
-        <h2 className="eyebrow">Sound</h2>
-        <Level label="Volume" value={volume.master} onChange={(master) => setVolume({ master })} offText="Off" />
-        <Level label="Ambience" value={volume.ambience} onChange={(ambience) => setVolume({ ambience })} disabled={!volume.master} />
-        <Level label="Footsteps" value={volume.footsteps} onChange={(footsteps) => setVolume({ footsteps })} disabled={!volume.master} />
-        <p className="muted small">Soft wind, weather, footsteps and a chime on arrival in the journey scene. Off by default; it never changes your progress.</p>
-        <ArrivalAlert />
-      </section>
-
-      <section className="card">
-        <h2 className="eyebrow">Motion</h2>
-        <fieldset>
-          <legend className="sr-only">Reduce motion</legend>
-          <div className="chips">
-            {(['system', 'reduce', 'full'] as const).map((m) => (
-              <label key={m} className="chip">
-                <input type="radio" name="pref-motion" checked={prefs.motion === m} onChange={() => setPrefs({ motion: m })} />
-                {m === 'system' ? 'Follow system' : m === 'reduce' ? 'Reduce' : 'Full'}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <p className="muted small">Reduce stops the walking, drifting and fades. Follow system uses your device's setting.</p>
-      </section>
-
-      <section className="card">
-        <h2 className="eyebrow">Data</h2>
-        <SaveFile />
-        <button className="danger" onClick={() => setConfirming(true)}>Reset all progress…</button>
-        {confirming && <ResetDialog onClose={() => setConfirming(false)} />}
-      </section>
-    </div>
+/** A setting on one line: its name, and the choice made, which opens the browser's own list. */
+function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
+  return (
+    <label className="row">
+      <span>{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value as T)}>
+        {options.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+      </select>
+    </label>
   )
 }
 
@@ -212,11 +221,13 @@ function ArrivalAlert() {
   }
   return (
     <>
-      <label>
-        <input type="checkbox" checked={on} onChange={(e) => void toggle(e.target.checked)} /> Chime when my time is up
+      <label className="row">
+        <span>Chime when time's up</span>
+        <input type="checkbox" className="sr-only" checked={on} onChange={(e) => void toggle(e.target.checked)} />
+        <span className="value" aria-hidden="true">{on ? 'On' : 'Off'}</span>
       </label>
-      <p className="muted small">
-        When a session reaches its planned length, or gets there with "Until I arrive". Even with the volume off.{' '}
+      <p className="meta">
+        Rings even with the volume off.{' '}
         {!on ? 'Also sends a notification if Small Hours is in the background.'
           : permission === 'granted' ? 'A notification comes too if Small Hours is in the background.'
           : permission === 'denied' ? 'Notifications are blocked for this site, so only the chime plays.'
@@ -234,8 +245,8 @@ function Level({ label, value, onChange, disabled, offText }: { label: string; v
   return (
     <label className="level">
       <span>{label}</span>
-      <input type="range" min={0} max={100} step={5} value={pct} disabled={disabled} aria-valuetext={text} onChange={(e) => onChange(Number(e.target.value) / 100)} />
-      <output className="muted small">{text}</output>
+      <input type="range" min={0} max={100} step={5} value={pct} disabled={disabled} aria-valuetext={text} style={{ '--at': `${pct}%` } as CSSProperties} onChange={(e) => onChange(Number(e.target.value) / 100)} />
+      <output>{text}</output>
     </label>
   )
 }
@@ -272,11 +283,11 @@ function ResetDialog({ onClose }: { onClose: () => void }) {
       {done ? (
         <>
           <p>Everything has been cleared. A fresh start.</p>
-          <div className="actions"><button className="primary" autoFocus onClick={onClose}>Close</button></div>
+          <div className="actions"><button className="ember" autoFocus onClick={onClose}>Close</button></div>
         </>
       ) : (
         <>
-          <p>This permanently erases every session, your categories, any session in progress and your worlds' maps. It can't be undone.</p>
+          <p>This permanently erases every session, your activities, any session in progress and your worlds' maps. It can't be undone.</p>
           <div className="actions">
             <button autoFocus onClick={onClose}>Cancel</button>
             <button
@@ -314,7 +325,11 @@ function SaveFile() {
   const [pending, setPending] = useState<SaveData>()
   const [error, setError] = useState<string>()
   const input = useRef<HTMLInputElement>(null)
-  const lastExportAt = useStore((s) => s.prefs.lastExportAt)
+  const sessions = useStore((s) => s.sessions)
+  const prefs = useStore((s) => s.prefs)
+  const setPrefs = useStore((s) => s.setPrefs)
+  const { lastExportAt } = prefs
+  const due = backupDue(sessions, prefs, Date.now())
 
   const [kept, setKept] = useState<boolean>()
   useEffect(() => void storagePersisted().then(setKept), [])
@@ -333,21 +348,27 @@ function SaveFile() {
 
   return (
     <>
-      <p className="muted small">Keep a copy of your sessions, categories and maps, or move them to another device. A session in progress isn't included.</p>
-      <p className="muted small">{lastExportAt ? `Last exported ${dateText(lastExportAt, { month: 'short', day: 'numeric', year: 'numeric' })}.` : 'Never exported from this browser.'}</p>
+      <p className="prose">Everything is kept in this browser only. Export a save now and then to have a copy, or to move to another device.</p>
+      {due && (
+        <p className="prose nudge">
+          {unsavedSessions(sessions, lastExportAt)} sessions aren't in any export yet.{' '}
+          <button className="text is-lit" onClick={() => setPrefs({ backupDismissedAt: Date.now() })}>Remind me later</button>
+        </p>
+      )}
+      <p className="meta">{lastExportAt ? `Last exported ${dateText(lastExportAt, { month: 'short', day: 'numeric', year: 'numeric' })}.` : 'Never exported from this browser.'}</p>
       {kept !== undefined && (
-        <p className="muted small">
+        <p className="meta">
           {kept
             ? 'This browser has agreed to keep your progress, even when space runs low. Clearing site data still removes it.'
             : 'This browser may clear your progress if space runs low, so an export now and then is worthwhile.'}
         </p>
       )}
-      <div className="actions">
+      <div className="pair">
         <button onClick={downloadSave}>Export save</button>
-        <button onClick={() => input.current?.click()}>Import save…</button>
+        <button onClick={() => input.current?.click()}>Import save</button>
         <input ref={input} type="file" accept="application/json,.json" hidden onChange={(e) => { choose(e.target.files?.[0]); e.target.value = '' }} />
       </div>
-      {error && <p className="muted small" role="alert">{error}</p>}
+      {error && <p className="meta" role="alert">{error}</p>}
       {pending && <ImportDialog data={pending} onClose={() => setPending(undefined)} />}
     </>
   )
@@ -363,12 +384,12 @@ function ImportDialog({ data, onClose }: { data: SaveData; onClose: () => void }
     <dialog ref={ref} className="dialog" aria-labelledby="import-title" onClose={onClose}>
       <h2 id="import-title">Replace your progress with this save?</h2>
       <p>
-        The file has {data.sessions.length} {data.sessions.length === 1 ? 'session' : 'sessions'} and {data.categories.length} {data.categories.length === 1 ? 'category' : 'categories'}.
+        The file has {data.sessions.length} {data.sessions.length === 1 ? 'session' : 'sessions'} and {data.categories.length} {data.categories.length === 1 ? 'activity' : 'activities'}.
         Importing replaces everything on this device, including any session in progress. Export first if you want a copy.
       </p>
       <div className="actions">
         <button autoFocus onClick={onClose}>Cancel</button>
-        <button className="primary" onClick={() => { importSave(data); onClose() }}>Replace</button>
+        <button className="ember" onClick={() => { importSave(data); onClose() }}>Replace</button>
       </div>
     </dialog>
   )

@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import { useStore } from './store'
 
-const systemQuery = () => window.matchMedia('(prefers-reduced-motion: reduce)')
+const REDUCE = '(prefers-reduced-motion: reduce)'
+const systemQuery = () => window.matchMedia(REDUCE)
 
 /** The effective setting: the user's choice in Settings, or the system's when they follow it. */
 export function reducedMotion() {
@@ -17,15 +18,21 @@ export function watchMotion() {
   systemQuery().addEventListener('change', apply)
 }
 
-const onSystemChange = (cb: () => void) => {
-  const q = systemQuery()
-  q.addEventListener('change', cb)
-  return () => q.removeEventListener('change', cb)
+/** Whether a media query matches, kept up to date. */
+export function useMedia(query: string) {
+  return useSyncExternalStore(
+    (cb) => {
+      const q = window.matchMedia(query)
+      q.addEventListener('change', cb)
+      return () => q.removeEventListener('change', cb)
+    },
+    () => window.matchMedia(query).matches,
+  )
 }
 
 /** reducedMotion() as a hook: re-renders when either the Settings choice or the system preference changes. */
 export function useReducedMotion() {
   const motion = useStore((s) => s.prefs.motion)
-  const system = useSyncExternalStore(onSystemChange, () => systemQuery().matches)
+  const system = useMedia(REDUCE)
   return motion === 'reduce' || (motion === 'system' && system)
 }

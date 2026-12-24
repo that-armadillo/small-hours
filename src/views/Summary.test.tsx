@@ -6,6 +6,8 @@ import { Summary } from './Summary'
 
 describe('Summary reflection note', () => {
   beforeEach(() => {
+    // jsdom has no matchMedia.
+    window.matchMedia ??= (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
     useStore.getState().resetAll()
   })
 
