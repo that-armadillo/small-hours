@@ -1,5 +1,6 @@
 import { Application, CanvasSource, Container, Graphics, GraphicsContext, Sprite, Texture } from 'pixi.js'
 import { Biome, type PoiType, hash, mulberry32 } from './generate'
+import { FLAME, FLAMES } from './camp'
 import { type Palette, paletteById } from './cosmetics'
 import { mix } from './raster'
 import { FRAMES, PAL } from './sprite'
@@ -32,6 +33,8 @@ export interface Scene {
 const H = 300 // design height; everything scales from this
 const W = 1200 // width of one repeating strip
 const GROUND = 250
+/** Where the traveler's feet are, and everything that stands on the ground with them. */
+const FEET = GROUND + 4
 const MOON_R = 11
 /** How far down the view the sky reaches its horizon colour: about where the hills begin. */
 const SKYLINE = 0.58
@@ -263,6 +266,25 @@ function buildTent() {
   g.poly([0, 0, 18, -26, 36, 0]).fill(0xc9784a)
   g.poly([18, -15, 11, 0, 25, 0]).fill(0x3a2418)
   return g
+}
+
+/** Two crossed logs between stones, lit from above. */
+const LOGS = [
+  '..hb........bh..',
+  '..bbbb....bbbb..',
+  '.o..bbbbbbbb..o.',
+  'ooobbbb..bbbbooo',
+]
+function buildFire() {
+  const c = new Container()
+  const flames = FLAMES.map((rows) => buildFrame(rows, FLAME))
+  for (const f of flames) f.position.set(-5 * PX, -PX)
+  const logs = buildFrame(LOGS, { h: 0xb98055, b: 0x6b4a2a, o: 0x9a94a0 })
+  logs.visible = true
+  c.addChild(...flames, logs)
+  /** Shows the flames as they are at `t` seconds. */
+  const burn = (t: number) => flames.forEach((f, i) => (f.visible = i === Math.floor(t * 7) % flames.length))
+  return { c, burn }
 }
 
 // Landmarks are drawn standing on y = 0, centred on x = 0. Each is a handful of rects.
@@ -566,7 +588,7 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
   const mist = new Graphics()
   for (let i = 0; i < 8; i++) {
     const y0 = 140 + i * 20
-    mist.rect(-W, y0, W * 5, 20).fill({ color: 0xdfe3ee, alpha: 0.15 + (i / 7) * 0.85 })
+    mist.rect(-W, y0, W * 5, i < 7 ? 20 : H).fill({ color: 0xdfe3ee, alpha: 0.15 + (i / 7) * 0.85 })
   }
   root.addChild(stars, sun, moonHalo, moon, clouds, birds, land, mist)
 
@@ -576,16 +598,16 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
   const buildFor = (type: PoiType) => {
     if (landmarks.some((l) => l.type === type)) return
     const built = buildLandmark(type)
-    built.g.y = GROUND + 4
+    built.g.y = FEET
     fade(built.g, 0)
     landmarks.push({ type, ...built })
     landmarkLayer.addChild(built.g)
   }
   const tent = buildTent()
-  tent.y = GROUND + 4
+  tent.y = FEET
   tent.alpha = 0
   const traveler = buildTraveler()
-  traveler.c.y = GROUND + 4
+  traveler.c.y = FEET
   const shadow = block(24, 2, 0x06202c, 0.34)
   shadow.y = GROUND + 3
   const leaves = new Container()
@@ -598,9 +620,9 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
   const warmth = block(1, H, 0xffffff)
   warmth.blendMode = 'multiply'
   const glow = new Graphics()
-  for (const r of [46, 34, 22, 12]) glow.circle(0, 0, r).fill({ color: 0xffa040, alpha: 0.3 }) // stacked rings fake a soft falloff
+  for (let r = 48; r > 0; r -= 4) glow.circle(0, 0, r).fill({ color: 0xffa040, alpha: 0.1 }) // stacked rings fake a soft falloff
   glow.blendMode = 'add'
-  const flame = new Graphics().rect(-3, -7, 6, 7).fill(0xff8a30).rect(-1.5, -11, 3, 5).fill(0xffd070)
+  const fire = buildFire()
   const rain = new Container()
   const snow = new Container()
   const flash = block(1, H, 0xe8eeff, 0)
@@ -653,7 +675,7 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
     })
     return { wings, x: rnd(), y: 36 + rnd() * 72, speed: 0.022 + rnd() * 0.012, phase: rnd() * Math.PI * 2 }
   })
-  root.addChild(warmth, overlay, glow, flame, rain, snow, flash)
+  root.addChild(warmth, overlay, glow, fire.c, rain, snow, flash)
 
   let state: SceneState = { biome: Biome.Grass, mode: 'stroll', arrived: false, sky: 'real' }
   let first = true // the opening frame shows the scene as it is, without easing into it
@@ -687,20 +709,25 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
   let lastStrike = Date.now()
 
   let viewW = W
+  let viewH = H
   let landmarkX = 0
   /** Ground covered when the landmark, or the camp, stands at its usual spot. They belong to the ground and move with it. */
   let landmarkAt = 0
   let campAt = 0
   const layout = () => {
-    const s = app.screen.height / H
-    viewW = app.screen.width / s
+    const { width, height } = app.screen
+    // The host's bottom padding is the room its page needs under the traveler's feet. A tiny window keeps half its height.
+    const room = parseFloat(getComputedStyle(host).paddingBottom) || 0
+    const s = Math.min(height / H, Math.max(height / 2, height - room) / FEET)
+    viewW = width / s
+    viewH = height / s
     skySprite.setSize(viewW, H)
-    overlay.width = warmth.width = flash.width = viewW
+    for (const cover of [overlay, warmth, flash]) cover.setSize(viewW, viewH)
     root.scale.set(s)
     traveler.c.x = viewW < 220 ? Math.max(28, viewW * 0.25) : Math.max(60, viewW * 0.4)
     shadow.x = traveler.c.x - 12
     landmarkX = Math.min(traveler.c.x + 100, viewW - 36)
-    flame.y = GROUND + 4
+    fire.c.y = FEET
     glow.y = GROUND - 6
   }
   layout()
@@ -758,7 +785,7 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
     camp += ((camping ? 1 : 0) - camp) * Math.min(1, dt * (camping ? 0.8 : 4)) // pack up quickly, settle in slowly
     fade(tent, camp)
     tent.x = Math.min(traveler.c.x + 40, viewW - 40) + campAt - offset
-    flame.x = glow.x = Math.min(traveler.c.x + 26, viewW - 20) + campAt - offset
+    fire.c.x = glow.x = Math.min(traveler.c.x + 26, viewW - 20) + campAt - offset
     // Reopening a session that had already arrived is not a new arrival.
     if (state.arrived && !wasArrived && !first) cheering = 0
     if (!state.arrived || resting) cheering = Infinity
@@ -777,7 +804,7 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
     )
     // Two small hops for joy, back on the ground in between and at the end.
     const hop = cheer && !state.reduced && cheering < HOPS_S ? Math.abs(Math.sin((cheering / HOPS_S) * Math.PI * 2)) * 5 : 0
-    traveler.c.y = GROUND + 4 - hop
+    traveler.c.y = FEET - hop
     shadow.alpha = 0.28 - hop * 0.02
 
     // Atmosphere: slow wall-clock sky, eased so weather and light never pop.
@@ -864,15 +891,15 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
     }
     // Fire glows brighter as it gets darker; it flickers unless motion is reduced.
     const flick = state.reduced ? 1 : 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3)
-    fade(flame, camp)
-    flame.scale.y = flick
+    fade(fire.c, camp)
+    fire.burn(state.reduced ? 0 : t)
     fade(glow, camp * (0.15 + 0.35 * dark) * flick)
     fade(rain, rainAmt)
     fade(snow, snowAmt)
     if (rain.visible) {
       for (const d of drops) {
-        const fall = ((d.y + drift * d.v * 1.5) % 1) * (H + 12)
-        d.streak.position.set(d.x * (viewW + H * RAIN_SLANT) - fall * RAIN_SLANT, fall - 12)
+        const fall = ((d.y + drift * d.v * 1.5) % 1) * (viewH + 12)
+        d.streak.position.set(d.x * (viewW + viewH * RAIN_SLANT) - fall * RAIN_SLANT, fall - 12)
       }
       // Drops landing on the ground: each one flickers out, then lands somewhere else.
       for (const sp of splashes) {
@@ -885,7 +912,7 @@ export async function createScene(host: HTMLElement, onFootfall?: () => void): P
     }
     if (snow.visible) {
       for (const d of drops) {
-        d.flake.position.set(d.x * viewW + Math.sin(drift * 0.8 + d.y * 20) * 6, ((d.y + drift * d.v * 0.12) % 1) * (H + 4) - 4)
+        d.flake.position.set(d.x * viewW + Math.sin(drift * 0.8 + d.y * 20) * 6, ((d.y + drift * d.v * 0.12) % 1) * (viewH + 4) - 4)
       }
     }
     // Lightning: the same wall-clock strikes the sound uses. Skipped when motion is reduced, since flashes are the harshest motion here.

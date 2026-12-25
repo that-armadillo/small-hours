@@ -10,7 +10,7 @@ export function BackArrow() {
   )
 }
 
-/** Progress as footprints: the lit ones are walked. */
+/** How much of the way is walked, as a bar. */
 export function Trail({ label, value, valueText }: { label: string; value: number; valueText?: string }) {
   const at = Math.min(1, Math.max(0, value))
   return (
