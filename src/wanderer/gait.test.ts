@@ -51,5 +51,10 @@ describe('gait', () => {
 
 it('every traveler frame is a clean grid', () => {
   for (const rows of Object.values(FRAMES)) for (const r of rows) expect(r).toHaveLength(16)
-  for (let f = 0; f < WALK_FRAMES; f++) expect(FRAMES[`walk${f}`]).toHaveLength(FRAMES.idle.length)
+  for (let f = 0; f < WALK_FRAMES; f++) expect(FRAMES[`walk${f}`]).toHaveLength(FRAMES.side.length)
+})
+
+it('keeps the whole head on in every step', () => {
+  const head = (name: string) => FRAMES[name].filter((r) => /[^.]/.test(r)).slice(0, 9)
+  for (let f = 0; f < WALK_FRAMES; f++) expect(head(`walk${f}`)).toEqual(head('side'))
 })

@@ -61,18 +61,21 @@ const SIDE_TORSO = [
 const SIDE_TORSO_SWAY = SIDE_TORSO.map((r, i) => (i === 7 ? '..GgggggggggggG.' : i === 8 ? '..GGGGGGGGGGG...' : r))
 const HIP = 8
 const LEG_ROWS = 4
+/** Empty rows over the head, so the body has somewhere to go as it rises. */
+const HEADROOM = 1
 
 /** One walking frame: the body rises over the planted foot, each leg reaches for its own foot, the arm swings against the near leg. */
 function sideFrame(near: { x: number; lift: number }, far: { x: number; lift: number }, rise: number, sway: boolean): string[] {
   const body = [...SIDE_HEAD, ...(sway ? SIDE_TORSO_SWAY : SIDE_TORSO)]
-  const rows = Array.from({ length: body.length + LEG_ROWS }, () => Array<string>(16).fill('.'))
+  const lower = HEADROOM - rise
+  const rows = Array.from({ length: HEADROOM + body.length + LEG_ROWS }, () => Array<string>(16).fill('.'))
   const ground = rows.length - 1
   const put = (x: number, y: number, ch: string) => {
     if (rows[y] && x >= 0 && x < 16) rows[y][x] = ch
   }
   const leg = (foot: { x: number; lift: number }, cloth: string, boot: string) => {
     const sole = ground - foot.lift
-    const top = body.length - 1 - rise
+    const top = body.length - 1 + lower
     for (let y = top; y < sole - 1; y++) {
       const x = HIP + Math.round((foot.x * (y - top)) / (sole - 1 - top))
       put(x - 1, y, cloth)
@@ -83,11 +86,11 @@ function sideFrame(near: { x: number; lift: number }, far: { x: number; lift: nu
   }
   leg(far, 'f', 'F')
   leg(near, 'n', 'N')
-  body.forEach((r, y) => [...r].forEach((ch, x) => ch !== '.' && y - rise >= 0 && put(x, y - rise, ch)))
+  body.forEach((r, y) => [...r].forEach((ch, x) => ch !== '.' && put(x, y + lower, ch)))
   const swing = -near.x * 0.7
   for (let i = 0; i < 5; i++) {
     const x = HIP - 1 + Math.round((swing * i) / 4)
-    const y = 11 + i - rise
+    const y = 11 + i + lower
     put(x, y, 'G')
     put(x + 1, y, i < 4 ? 'l' : 's')
     if (i === 4) put(x, y, 's')

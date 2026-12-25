@@ -363,8 +363,8 @@ function paintMap(a: Raster, { x: left, y: top }: Spot) {
   for (const x of [0, w - 3]) for (let j = -1; j <= h; j++) a.rect(left + slant(j) + x, top + j, 3, 1, j % 3 ? 0xd2bd84 : 0xb89f66)
 }
 
-const FLAME: Record<string, Color> = { y: 0xffb84a, o: 0xf0702a, w: 0xfff0b0 }
-const FLAMES = [
+export const FLAME: Record<string, Color> = { y: 0xffb84a, o: 0xf0702a, w: 0xfff0b0 }
+export const FLAMES = [
   ['....y.....', '....yy....', '...yyy.y..', '..oyyy.yo.', '..oywyyyo.', '.ooywwyyoo', '.oywwwwyo.', '.oowwwwoo.', '..oowwoo..'],
   ['.....y....', '...yy.....', '...yyy....', '..yyyyy.o.', '..oywyyyo.', '.oyywwyoo.', '.oywwwwyo.', '.oowwwwoo.', '..oowwoo..'],
   ['...y......', '....y.y...', '...yy.yy..', '..oyyyyy..', '.oyywyyyo.', '.oyywwyyo.', '.oywwwwyo.', '.oowwwwoo.', '..oowwoo..'],

@@ -36,7 +36,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
   const save = isSave(raw) ? raw : undefined
   const carry = save?.carryMs ?? 0
   const steps = Math.floor((carry + elapsedMs) / MS_PER_TILE)
-  // Only changes when a whole tile is walked; the trail below fills the gaps between tiles.
+  // Only changes when a whole tile is walked; the bar below fills the gaps between tiles.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const journey = useMemo(() => save && previewJourney(save, elapsedMs), [save, steps])
 
@@ -146,7 +146,7 @@ export function WandererScene({ session, elapsedMs, paused, immersive, hud }: Sc
 
   const frac = walking ? ((carry + elapsedMs) % MS_PER_TILE) / MS_PER_TILE : 0
   const progress = journey?.arrived ? 1 : journey?.totalSteps ? Math.min(1, (journey.stepsTaken + frac) / journey.totalSteps) : 0
-  // The timer is this session; the trail is the whole trip.
+  // The timer is this session; the bar is the whole trip.
   const toGoMs = journey?.totalSteps ? Math.max(0, journey.totalSteps - journey.stepsTaken - frac) * MS_PER_TILE : 0
   const toGo = `${duration(toGoMs)} to go`
   const name = journey?.destination?.known ? journey.destination.name : journey?.destination ? rumour(journey.destination.biome) : 'somewhere unexplored'
